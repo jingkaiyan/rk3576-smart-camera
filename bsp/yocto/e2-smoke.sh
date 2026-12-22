@@ -27,6 +27,6 @@ test "$after" -gt "$before"
 echo "AI $before -> $after"
 media-ctl -p -d /dev/media0 >/dev/null
 v4l2-ctl --version
-/opt/rk3576/bin/perf --version
+perf --version
 systemctl --failed --no-legend
 echo E2_SMOKE_OK

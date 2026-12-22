@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 root=$PWD
 v=$1
-[[ "$v" =~ ^1\.14\.5$ ]]
+[[ "$v" =~ ^1\.14\.6$ ]]
 test -x /usr/bin/qemu-aarch64
 out=$(realpath "$2")
 slot=$3

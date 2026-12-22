@@ -86,6 +86,23 @@ with TemporaryDirectory(dir=out.parent) as tmp:
     paths += [plugins/("libgst"+p+".so") for p in ("rockchipmpp","srt","voaacenc","mpegtsmux","alsa","videoparsersbad")]
     loader=d/"usr/lib/ld-linux-aarch64.so.1"
     libs=":".join(str(d/p) for p in ("opt/k7-media/lib","opt/rk3576/lib","usr/lib"))
+    # Resolve absolute links against the unpacked target, never the build host.
+    check(re.search(r"^k7-perf \S+ 6\.1\.75-", (out/(img+".manifest")).read_text(), re.M), "perf package")
+    for name in ("perf", "addr2line", "objdump", "media-ctl", "v4l2-ctl", "rkmon",
+                 "rkcam-memstat", "rkcam-trace", "resource_status", "tailscale"):
+        entry=d/"usr/bin"/name
+        if entry.is_symlink():
+            check(os.readlink(entry)=="/opt/rk3576/bin/"+name, "tool link "+name)
+            entry=exe/name
+        check(entry.is_file() and os.access(entry, os.X_OK), "missing command "+name)
+        check(cat("/"+str(entry.relative_to(d)))==entry.read_bytes(), "tool mismatch "+name)
+    private=d/"opt/rk3576/tools/perf"
+    for name in ("perf","addr2line","objdump"):
+        obj=private/"bin"/name
+        resolved=call("qemu-aarch64-static","-L",d,loader,"--library-path",
+                      str(private/"lib")+":"+str(d/"usr/lib"),"--list",obj)
+        check(b"not found" not in resolved and b"libc.so.6" in resolved, name)
+    print("verified ten CLI entries and private perf dependencies")
     required={}
     for obj in paths:
         check(obj.is_file(),obj.name)

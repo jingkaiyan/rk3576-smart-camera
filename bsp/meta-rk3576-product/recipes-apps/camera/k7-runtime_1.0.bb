@@ -24,6 +24,13 @@ do_compile() {
 do_install() {
     install -d ${D}
     cp -R --no-preserve=ownership ${S}/opt ${S}/etc ${S}/usr ${D}/
+    # Owned by k7-perf, never ship duplicate private libraries.
+    rm -rf ${D}/opt/rk3576/tools/perf
+    rm -f ${D}/opt/rk3576/bin/perf ${D}${bindir}/perf
+    install -d ${D}${bindir}
+    for cmd in rkcam-memstat rkcam-trace resource_status tailscale; do
+        ln -s /opt/rk3576/bin/$cmd ${D}${bindir}/$cmd
+    done
     install -D -m 0644 ${WORKDIR}/g3-cluster.conf ${D}${sysconfdir}/systemd/system/rk3576-camera-substreams.service.d/zzzy-g3f.conf
     for exe in ${K7_APPS}; do
         install -m 0755 ${WORKDIR}/app/$exe ${D}/opt/rk3576/bin/

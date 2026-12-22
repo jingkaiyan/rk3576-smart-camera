@@ -1,4 +1,5 @@
-K7_VERSION = "1.14.5"
+K7_VERSION = "1.14.6"
+IMAGE_INSTALL:append = " k7-perf"
 ROOTFS_POSTPROCESS_COMMAND += "k7_g5; "
 k7_g5() {
     r=${IMAGE_ROOTFS}

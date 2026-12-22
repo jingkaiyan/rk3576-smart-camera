@@ -36,3 +36,15 @@ SDK 为项目专用的 Yocto 交叉工具链、目标 sysroot、应用源与媒�
 
 k7-unsigned/a 与 b 各含 rootfs.img、linear、hdr 和 manifest.raucm。先验证目录外 SHA256SUMS，再由隔离签名流程生成对应目标槽的 RAUC 包。构建目录内部分文件使用硬链接，禁止原地修改。不要将未签名目录当作升级包或整卡镜像烧录。板卡仍需已有分区表、有效控制记录、Recovery 和独立 /data 身份。没有预置账号密码或 SSH 授权公钥。首次部署应在受控的逐机配置流程中授权运维访问。常规 OTA 不写引导程序。
 
+
+## 板端诊断工具
+
+镜像显式安装 k7-perf。配方从 inputs.sha256 锁定的 runtime.tar.gz 提取配套的 AArch64 perf、库和辅助程序，k7-runtime 不再重复打包。更新内核或工具时需同步检查版本、依赖与许可。perf、addr2line 和 objdump 只在自身进程中使用私有库路径。
+
+在 Ubuntu 项目根目录执行以下命令，使用已配置的板端普通账号验证。检查覆盖 10 个命令入口、摄像头拓扑、合成追踪记录、perf 事件计数和 DWARF 采样报告。仅采样测试进程，临时文件随脚本退出删除。
+
+```bash
+ssh "jky@$K7_IP" 'bash -s' < bsp/meta-rk3576-product/check-tools.sh
+```
+
+诊断命令经 /usr/bin 调用。后台服务仍由 systemd 使用原有绝对路径启动。系统级采样和读取其他用户进程时按目标机权限使用 sudo。
