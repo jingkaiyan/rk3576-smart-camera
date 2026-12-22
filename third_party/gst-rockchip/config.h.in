@@ -1,0 +1,13 @@
+#pragma once
+#define VERSION "1.14.4"
+#define PACKAGE "gst-rockchip"
+#define PACKAGE_VERSION "1.14.4"
+#define PACKAGE_NAME "RK3576 project GStreamer Rockchip color-v2"
+#define GST_API_VERSION "1.0"
+#define GST_LICENSE "LGPL"
+#define GST_PACKAGE_NAME PACKAGE_NAME
+#define GST_PACKAGE_ORIGIN "https://github.com/JeffyCN/mirrors/tree/gstreamer-rockchip"
+#define HAVE_RGA 1
+#define USE_VPXALPHADEC 1
+#cmakedefine HAVE_NV12_10LE40 1
+#cmakedefine HAVE_NV16_10LE40 1
