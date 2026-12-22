@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/JeffyCN/mirrors",
+  "branch": "gstreamer-rockchip",
+  "commit": "66be2501caa40e4abe93c889a7364af2497ea1d7",
+  "archive_sha256": "305ac7fe70f2978f59348bb54ff947ee85b6fcc84a31e7a7b7f3caa4d5f80873",
+  "patch_sha256": "ef4012f58cf38c892610246125f40297c6b919e88efb41d0047a6f878125fb97",
+  "license": "See COPYING and individual source notices",
+  "system_plugin_replaced": false,
+  "changes": [
+    "GstVideo colorimetry to MPP encoder and H.264 VUI",
+    "Decoded MPP frame colorimetry to raw caps",
+    "Color-only frame metadata change detection"
+  ],
+  "limits": [
+    "Not the exact distribution source package",
+    "RGB encoder input rejected until explicit verified RGB-to-YUV conversion",
+    "Continuous colour changes and HDR not accepted by this test campaign"
+  ]
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=K7 private HTTPS and TURN signalling forwards
+After=network-online.target
+[Service]
+WorkingDirectory=/home/yf_disk/jky/rk3576-yocto/c2
+ExecStart=/usr/bin/ssh -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=known_hosts -o StrictHostKeyChecking=yes -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes -o ConnectTimeout=6 -i signal -N -T -R 127.0.0.1:28878:127.0.0.1:8877 jky@192.168.0.166
+Restart=always
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=default.target

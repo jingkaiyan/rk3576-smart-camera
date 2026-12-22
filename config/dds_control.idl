@@ -1,0 +1,9 @@
+module rkrobot
+{
+    // XCDR1 fixed octets. The versioned authenticated application frame is
+    // defined in dds_control_wire.hpp; JSON DTO validation stays in media_protocol.
+    struct ControlFrame_v1
+    {
+        octet value[4096];
+    };
+};

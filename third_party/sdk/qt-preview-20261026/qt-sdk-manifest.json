@@ -1,0 +1,25 @@
+{
+  "purpose": "project-local Qt5 ARM64 sysroot additions",
+  "archives": [
+    {
+      "name": "qt5-headers.tar.gz",
+      "sha256": "f5b5651032b64f0dfdacc32bef02eaf0b1999a6a22d664d05ab642e76ca26f5a",
+      "bytes": 1466567
+    },
+    {
+      "name": "qt5-link-libraries.tar.gz",
+      "sha256": "5e849e6052ce47a70ec289c6250bc0da8dc0290ee3a66e1e6fd21265276bcbc6",
+      "bytes": 9906962
+    },
+    {
+      "name": "qt5-transitive-libraries.tar.gz",
+      "sha256": "7fbdc03de934e5386531dcf02ca0e28e144f64e0cc39843c8253dc11406f8b00",
+      "bytes": 28520232
+    },
+    {
+      "name": "qt5-bridge-sdk.tar.gz",
+      "sha256": "ed3dc01f6c82bdef4dba755edf9ca133fabdfa6d80698aade3a6e205f1ba080f",
+      "bytes": 54481144
+    }
+  ]
+}

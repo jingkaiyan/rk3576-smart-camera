@@ -1,0 +1,28 @@
+Subject: [PATCH] rtmp2: reject missing AMF command fields before type access
+
+Backport the node1/node2 checks from GStreamer 1.24.12. An FFmpeg RTMP
+listener sends a short command during publish negotiation; parse_value
+returns NULL, and the vendor 1.22.9 parser dereferences it. The caller
+already handles a rejected command. Preserve that error path.
+
+Reference: https://gstreamer.freedesktop.org/src/gst-plugins-bad/gst-plugins-bad-1.24.12.tar.xz
+Upstream-Status: Backport
+
+--- a/gst/rtmp2/rtmp/amf.c
++++ b/gst/rtmp2/rtmp/amf.c
+@@ -946,13 +946,13 @@
+   GST_TRACE ("Starting parse with %" G_GSIZE_FORMAT " bytes", parser.size);
+ 
+   node1 = parse_value (&parser);
+-  if (gst_amf_node_get_type (node1) != GST_AMF_TYPE_STRING) {
++  if (!node1 || gst_amf_node_get_type (node1) != GST_AMF_TYPE_STRING) {
+     GST_ERROR ("no command name");
+     goto out;
+   }
+ 
+   node2 = parse_value (&parser);
+-  if (gst_amf_node_get_type (node2) != GST_AMF_TYPE_NUMBER) {
++  if (!node2 || gst_amf_node_get_type (node2) != GST_AMF_TYPE_NUMBER) {
+     GST_ERROR ("no transaction ID");
+     goto out;
+   }

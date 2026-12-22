@@ -1,0 +1,428 @@
+diff -ruN upstream/cmd/rkmon/main.go source/cmd/rkmon/main.go
+--- upstream/cmd/rkmon/main.go	2026-09-11 00:32:30.000000000 +0800
++++ source/cmd/rkmon/main.go	2026-12-07 16:54:58.441626430 +0800
+@@ -32,7 +32,7 @@
+ 	memProfile := flag.String("memprofile", "", "write heap profile to file at exit")
+ 	showVersion := flag.Bool("version", false, "print version and exit")
+ 	flag.Usage = func() {
+-		fmt.Fprintf(os.Stderr, "rkmon - RK3588 hardware monitor TUI\n\n")
++		fmt.Fprintf(os.Stderr, "rkmon - Rockchip hardware monitor TUI (RK3576/RK3588)\n\n")
+ 		fmt.Fprintf(os.Stderr, "Usage: %s [flags]\n\nFlags:\n", os.Args[0])
+ 		flag.PrintDefaults()
+ 		fmt.Fprintf(os.Stderr, "\nKeybinds (TUI), in screen order:\n  c m g n v a  toggle CPU/MEM/GPU/NPU/VPU/RGA sections\n  i s k        toggle I/O / System / Kernel tiers (1/2/3 also accepted)\n  p            toggle max-performance governors (sudo; restored on exit)\n  ↑↓ pgup pgdn home end  scroll main view (j also = down)\n  q/ctrl+c     quit\n  + / -        adjust refresh ±100ms\n  r            force redraw / re-collect\n  ?            open multi-tab help; inside: tab/←→ tabs, ↑↓/pgup/pgdn/g/G scroll, esc close\n")
+diff -ruN upstream/internal/collect/collector.go source/internal/collect/collector.go
+--- upstream/internal/collect/collector.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/collect/collector.go	2026-12-07 16:52:59.687828985 +0800
+@@ -17,8 +17,8 @@
+ 	gpuDevfreqVendorMali = "/sys/class/devfreq/fb000000.gpu-mali"
+ 	gpuDevfreqPanthor    = "/sys/class/devfreq/fb000000.gpu-panthor"
+ 	gpuDevfreqGeneric    = "/sys/class/devfreq/fb000000.gpu"
+-	NPUDevfreq           = "/sys/class/devfreq/fdab0000.npu"
+-	DDRDevfreq           = "/sys/class/devfreq/dmc"
++
++	DDRDevfreq = "/sys/class/devfreq/dmc"
+ 
+ 	RKNPULoad   = "/sys/kernel/debug/rknpu/load"
+ 	MPPLoad     = "/proc/mpp_service/load"
+@@ -27,6 +27,14 @@
+ 	ClockDebug  = "/sys/kernel/debug/clk"
+ )
+ 
++func init() {
++	if SoCName() == "RK3576" {
++		ClusterThermalZone = map[int]string{0: "little-core-thermal", 4: "bigcore-thermal", 6: "bigcore-thermal"}
++	}
++}
++
++var NPUDevfreq = findDevfreq("*.npu", "/sys/class/devfreq/fdab0000.npu")
++
+ var vpuClockNames = map[string]string{
+ 	"rkvdec-core0": "clk_rkvdec0_core",
+ 	"rkvdec-core1": "clk_rkvdec1_core",
+@@ -217,7 +225,7 @@
+ 	cores := make([]CPUCore, 8)
+ 	for i := 0; i < 8; i++ {
+ 		name := "cpu" + strconv.Itoa(i)
+-		core := CPUCore{Index: i, Cluster: ClusterOf[i]}
++		core := CPUCore{Index: i, Cluster: cpuCluster(i)}
+ 		if pt, ok := c.prevCPU[name]; ok {
+ 			if ct, ok := cur[name]; ok {
+ 				core.PctUsed = CPUPctFromDelta(pt, ct)
+@@ -252,11 +260,11 @@
+ // --- Devfreq nodes ----------------------------------------------------------
+ 
+ func (c *Collector) readDevfreqs(snap *Snapshot) {
+-	gpuDevfreq := firstUsableDevfreqPath(gpuDevfreqPanthor, gpuDevfreqVendorMali, gpuDevfreqGeneric)
++	gpuDevfreq := firstUsableDevfreqPath(findDevfreq("*gpu*", gpuDevfreqVendorMali), gpuDevfreqPanthor, gpuDevfreqVendorMali, gpuDevfreqGeneric)
+ 	if gpuDevfreq == "" {
+ 		gpuDevfreq = gpuDevfreqVendorMali
+ 	}
+-	snap.GPU = c.readDevfreq(gpuDevfreq, "Mali-G610", "gpu-thermal")
++	snap.GPU = c.readDevfreq(gpuDevfreq, gpuName(), "gpu-thermal")
+ 	snap.NPU = c.readDevfreq(NPUDevfreq, "NPU", "npu-thermal")
+ 	snap.DDR = c.readDevfreq(DDRDevfreq, "DDR", "")
+ 
+@@ -359,11 +367,13 @@
+ 
+ 	// Sudoless fallback: tasks/sec from per-core task_count counters.
+ 	curCounts := map[string]uint64{}
+-	for _, kind := range []string{"rkvdec-core0", "rkvdec-core1", "rkvenc-core0", "rkvenc-core1"} {
++	for _, kind := range vpuEngineNames() {
+ 		path := "/proc/mpp_service/" + kind + "/task_count"
+ 		if raw, err := c.readFileBuf(path); err == nil {
+-			v, _ := strconv.ParseUint(strings.TrimSpace(raw), 10, 64)
+-			curCounts[kind] = v
++			v, parseErr := strconv.ParseUint(strings.TrimSpace(raw), 10, 64)
++			if parseErr == nil {
++				curCounts[kind] = v
++			}
+ 		}
+ 	}
+ 
+@@ -380,18 +390,25 @@
+ 	sort.Strings(names)
+ 	for _, k := range names {
+ 		cur := curCounts[k]
+-		prev := c.prevTaskCount[k]
++		prev, ready := c.prevTaskCount[k]
+ 		var rate float64
+-		if cur > prev {
++		if ready && cur > prev {
+ 			rate = float64(cur-prev) / dt
+ 		}
+ 		snap.VPU.Engines = append(snap.VPU.Engines, VPUEngine{
+-			Name:        k,
+-			LoadPct:     -1,
+-			TasksPerSec: rate,
+-			ClockHz:     c.readClockHz(vpuClockNames[k]),
++			Name:           k,
++			HasTaskCounter: true,
++			RateReady:      ready,
++			LoadPct:        -1,
++			TasksPerSec:    rate,
++			ClockHz:        c.readClockHz(vpuClockNames[k]),
+ 		})
+ 	}
++	for _, name := range vpuEngineNames() {
++		if _, ok := curCounts[name]; !ok {
++			snap.VPU.Engines = append(snap.VPU.Engines, VPUEngine{Name: name, LoadPct: -1})
++		}
++	}
+ 	c.prevTaskCount = curCounts
+ 	c.prevTaskAt = now
+ }
+@@ -883,3 +900,17 @@
+ 	}
+ 	c.persistentFDs = nil
+ }
++
++// Enumerate engines exposed by this BSP; different chips use different names.
++func vpuEngineNames() []string {
++	paths, _ := filepath.Glob("/proc/mpp_service/*")
++	var names []string
++	for _, path := range paths {
++		info, err := os.Stat(path)
++		if err == nil && info.IsDir() {
++			names = append(names, filepath.Base(path))
++		}
++	}
++	sort.Strings(names)
++	return names
++}
+diff -ruN upstream/internal/collect/hardware.go source/internal/collect/hardware.go
+--- upstream/internal/collect/hardware.go	1970-01-01 08:00:00.000000000 +0800
++++ source/internal/collect/hardware.go	2026-12-07 16:51:19.759682179 +0800
+@@ -0,0 +1,63 @@
++package collect
++
++import (
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++)
++
++// Hardware identity comes from the running kernel, never from the board hostname.
++func SoCName() string {
++	raw, _ := os.ReadFile("/proc/device-tree/compatible")
++	for _, compatible := range strings.Split(string(raw), "\x00") {
++		if strings.HasPrefix(compatible, "rockchip,rk") {
++			value := strings.TrimPrefix(compatible, "rockchip,")
++			if !strings.Contains(value, "-") {
++				return strings.ToUpper(value)
++			}
++		}
++	}
++	return "Rockchip"
++}
++
++func clusterFromMIDR(raw string) string {
++	value, err := strconv.ParseUint(strings.TrimSpace(raw), 0, 64)
++	if err != nil {
++		return "CPU"
++	}
++	switch (value >> 4) & 0xfff {
++	case 0xd03:
++		return "A53"
++	case 0xd08:
++		return "A72"
++	case 0xd05:
++		return "A55"
++	case 0xd0b:
++		return "A76"
++	}
++	return "CPU"
++}
++
++func cpuCluster(index int) string {
++	raw, _ := os.ReadFile("/sys/devices/system/cpu/cpu" + strconv.Itoa(index) + "/regs/identification/midr_el1")
++	return clusterFromMIDR(string(raw))
++}
++
++func findDevfreq(pattern, fallback string) string {
++	paths, _ := filepath.Glob("/sys/class/devfreq/" + pattern)
++	if len(paths) > 0 {
++		return paths[0]
++	}
++	return fallback
++}
++
++func gpuName() string {
++	if SoCName() == "RK3576" {
++		return "Mali-G52"
++	}
++	if SoCName() == "RK3588" || SoCName() == "RK3588S" {
++		return "Mali-G610"
++	}
++	return "Mali GPU"
++}
+diff -ruN upstream/internal/collect/hardware_test.go source/internal/collect/hardware_test.go
+--- upstream/internal/collect/hardware_test.go	1970-01-01 08:00:00.000000000 +0800
++++ source/internal/collect/hardware_test.go	2026-12-07 16:51:19.764682086 +0800
+@@ -0,0 +1,14 @@
++package collect
++
++import "testing"
++
++func TestClusterFromMIDR(t *testing.T) {
++	for raw, want := range map[string]string{
++		"0x00000000410fd034": "A53", "0x00000000411fd080": "A72",
++		"0x410fd050": "A55", "0x410fd0b0": "A76", "": "CPU",
++	} {
++		if got := clusterFromMIDR(raw); got != want {
++			t.Errorf("%s: got %s, want %s", raw, got, want)
++		}
++	}
++}
+diff -ruN upstream/internal/collect/performance.go source/internal/collect/performance.go
+--- upstream/internal/collect/performance.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/collect/performance.go	2026-12-07 16:51:19.768682012 +0800
+@@ -60,6 +60,7 @@
+ 		rootPath(root, gpuDevfreqGeneric+"/governor"),
+ 		rootPath(root, NPUDevfreq+"/governor"),
+ 		rootPath(root, DDRDevfreq+"/governor"),
++		rootPath(root, "/sys/class/devfreq/27800000.gpu/governor"),
+ 	}
+ 	var paths []string
+ 	for _, pattern := range patterns {
+diff -ruN upstream/internal/collect/types.go source/internal/collect/types.go
+--- upstream/internal/collect/types.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/collect/types.go	2026-12-07 16:51:19.767682030 +0800
+@@ -74,11 +74,13 @@
+ }
+ 
+ type VPUEngine struct {
+-	Name        string  // short name (e.g. "rkvdec-core0")
+-	LoadPct     float64 // -1 if unavailable
+-	UtilPct     float64
+-	TasksPerSec float64
+-	ClockHz     uint64
++	HasTaskCounter bool
++	RateReady      bool
++	Name           string  // short name (e.g. "rkvdec-core0")
++	LoadPct        float64 // -1 if unavailable
++	UtilPct        float64
++	TasksPerSec    float64
++	ClockHz        uint64
+ }
+ 
+ type RGAInfo struct {
+diff -ruN upstream/internal/ui/footer_test.go source/internal/ui/footer_test.go
+--- upstream/internal/ui/footer_test.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/ui/footer_test.go	2026-12-07 16:52:59.675829207 +0800
+@@ -74,7 +74,7 @@
+ 	s := NewStyles(true)
+ 	l := Layout{Width: 100}
+ 	got := renderFooter(s, l, [3]int8{}, DefaultSections(), 40)
+-	if !strings.Contains(got, "[p]perf") {
++	if !strings.Contains(got, "[p]maxfreq") {
+ 		t.Fatalf("footer missing perf key: %q", got)
+ 	}
+ 	if strings.Contains(got, "max-perf") {
+diff -ruN upstream/internal/ui/help.go source/internal/ui/help.go
+--- upstream/internal/ui/help.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/ui/help.go	2026-12-07 16:54:58.442626411 +0800
+@@ -19,7 +19,7 @@
+ 		body: `Section toggles  (order matches the screen)
+   c     CPU per-core panel
+   m     Memory (MEM / SWAP / DDR ctrl)
+-  g     GPU (Mali-G610)
++  g     GPU (detected Mali model)
+   n     NPU (RKNPU)
+   v     VPU (mpp_service)
+   a     RGA (2D accel)
+@@ -69,7 +69,7 @@
+ 		body: `CPU per-core
+   Utilization % via /proc/stat delta (excludes guest/guest_nice;
+   iowait treated as idle; NO_HZ negative deltas clamped to 0).
+-  Cluster: A55 cpu0-3 (little) or A76 cpu4-7 (big).
++  Cluster: decoded from each CPU MIDR (A53/A72/A55/A76).
+   Freq from /sys/devices/system/cpu/cpuN/cpufreq/scaling_cur_freq.
+   Temp on cpu0/cpu4/cpu6 via littlecore/bigcore0/bigcore1 zones.
+ 
+@@ -79,23 +79,23 @@
+   DDR ctrl is the LPDDR4/5 memory CONTROLLER utilization (bandwidth,
+   not capacity) from /sys/class/devfreq/dmc/load (N@FreqHz format).
+ 
+-GPU (Mali-G610)
+-  /sys/class/devfreq/fb000000.gpu-mali/load (utilization %).
++GPU (detected Mali model)
++  GPU devfreq load (RK3576: 27800000.gpu) (utilization %).
+   Freq + range from cur_freq / min_freq / max_freq.
+ 
+ NPU (RKNPU)
+-  Aggregate via /sys/class/devfreq/fdab0000.npu/load.
++  Aggregate via NPU devfreq load (RK3576: 27700000.npu).
+   Per-core (root only) via /sys/kernel/debug/rknpu/load
+   parsed as "Core0: N%, Core1: N%, Core2: N%".
+   Some BSPs stick at 100% under rknpu_ondemand — flagged as "raw".
+ 
+ VPU (mpp_service)
+   Rockchip MPP umbrella for HW codecs (rkvdec/rkvenc/av1d/jpeg).
+-  Root mode: writes load_interval=1000 then reads
++  Root mode: writes load_interval=1000 when provided by the BSP then reads
+   /proc/mpp_service/load → per-engine load% and util%.
+   Configured core clocks from /sys/kernel/debug/clk/*/clk_rate (root).
+   User mode: parses delta task_count
+-  per rkvdec-core{0,1}/task_count (= tasks/s rate).
++  from discovered mpp_service engines with task_count (= tasks/s).
+ 
+ RGA (2D accel)
+   /sys/kernel/debug/rkrga/load (root) gives per-scheduler load%.
+@@ -153,7 +153,7 @@
+   - rsync large dir between disks
+   MEM stays flat; DDR ctrl % rises.
+ 
+-GPU (Mali-G610)
++GPU (detected Mali model)
+   glmark2-es2 --off-screen            # if installed
+   vkmark                              # Vulkan benchmark
+   Wayland + sway under heavy compositing
+diff -ruN upstream/internal/ui/view.go source/internal/ui/view.go
+--- upstream/internal/ui/view.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/ui/view.go	2026-12-07 16:54:58.441626430 +0800
+@@ -347,7 +347,7 @@
+ 	if l.Narrow {
+ 		title = fmt.Sprintf("rkmon · %s · up %s", host, up)
+ 	} else {
+-		title = fmt.Sprintf("rkmon · %s · RK3588 · %s · uptime %s", host, kernel, up)
++		title = fmt.Sprintf("rkmon · %s · %s · %s · uptime %s", host, collect.SoCName(), kernel, up)
+ 	}
+ 	titleColored := s.title(title)
+ 	// "┌─ <title> " + fill "─" + "─┐"
+@@ -402,7 +402,7 @@
+ 		s.label("Load"), s.value(loadStr),
+ 		s.label("Tasks"), s.value(tasks))
+ 	if snap.Host.MaxPerformance {
+-		left += "  " + s.title("PERF MAX")
++		left += "  " + s.title("FREQ MAX")
+ 	}
+ 	right := fmt.Sprintf("%s %s  %s %d",
+ 		s.label("refresh"), s.value(refresh.String()),
+@@ -495,7 +495,7 @@
+ 	if snap == nil {
+ 		return []string{contentRow(s, l, s.hint("no gpu data"))}
+ 	}
+-	return []string{contentRow(s, l, accelLine(s, l, "Mali-G610", snap.GPU, snap.Thermal[snap.GPU.ThermalZone], false))}
++	return []string{contentRow(s, l, accelLine(s, l, snap.GPU.Name, snap.GPU, snap.Thermal[snap.GPU.ThermalZone], false))}
+ }
+ 
+ // --- NPU panel -------------------------------------------------------------
+@@ -595,32 +595,20 @@
+ 		return rows
+ 	}
+ 
+-	// rates mode (sudoless fallback): show tasks/s for active engines
+-	var parts []string
++	// Missing load percentages are a capability limit, not an initializing sample.
++	rows := []string{contentRow(s, l, s.hint("Load% unavailable: BSP does not expose /proc/mpp_service/load"))}
+ 	for _, e := range v.Engines {
+-		if e.TasksPerSec < 0.01 {
+-			continue
+-		}
+-		parts = append(parts, fmt.Sprintf("%s %s",
+-			shortVPUName(e.Name),
+-			s.value(fmt.Sprintf("%.0f/s", e.TasksPerSec))))
+-	}
+-	if len(parts) == 0 {
+-		// nothing happening; show all engines compactly
+-		for _, e := range v.Engines {
+-			parts = append(parts, fmt.Sprintf("%s %s",
+-				shortVPUName(e.Name),
+-				s.dim("0/s")))
+-		}
+-	}
+-	if !l.Narrow {
+-		hint := "(load% needs sudo init)"
+-		if snap.Host.IsRoot {
+-			hint = "(load% initializing, will populate next tick)"
++		counter := "task counter unavailable"
++		if e.HasTaskCounter {
++			if e.RateReady {
++				counter = fmt.Sprintf("%.0f tasks/s", e.TasksPerSec)
++			} else {
++				counter = "task rate sampling"
++			}
+ 		}
+-		parts = append(parts, s.hint(hint))
++		rows = append(rows, contentRow(s, l, s.label(e.Name)+"  "+s.value(counter)))
+ 	}
+-	return []string{contentRow(s, l, strings.Join(parts, "  "))}
++	return rows
+ }
+ 
+ func renderRGA(s Styles, l Layout, snap *collect.Snapshot) []string {
+@@ -830,9 +818,9 @@
+ 	}
+ 	g := snap.Governor
+ 	text := fmt.Sprintf("%s %s   %s %s   %s %s",
+-		s.label("A55"), s.value(g.A55),
+-		s.label("A76-0"), s.value(g.A76_0),
+-		s.label("A76-1"), s.value(g.A76_1))
++		s.label("cpu0"), s.value(g.A55),
++		s.label("cpu4"), s.value(g.A76_0),
++		s.label("cpu6"), s.value(g.A76_1))
+ 	return contentRow(s, l, text)
+ }
+ 
+@@ -1029,7 +1017,7 @@
+ 		now = time.Now().Format("15:04")
+ 	}
+ 	line1 := strings.Join(secParts, "  ") + "  " + tierMap + "  " + s.dim("· "+now)
+-	line2 := s.hint("[q]quit  [p]perf  [+/-]refresh  [r]redraw  [?]help  [↑↓/pgup/pgdn/home/end]scroll")
++	line2 := s.hint("[q]quit  [p]maxfreq  [+/-]refresh  [r]redraw  [?]help  [↑↓/pgup/pgdn/home/end]scroll")
+ 	if l.Width > 0 {
+ 		if lipgloss.Width(line1) > l.Width {
+ 			line1 = ansi.Truncate(line1, l.Width, "…")
+diff -ruN upstream/internal/ui/view_test.go source/internal/ui/view_test.go
+--- upstream/internal/ui/view_test.go	2026-09-11 00:32:30.000000000 +0800
++++ source/internal/ui/view_test.go	2026-12-07 16:52:59.676829189 +0800
+@@ -61,7 +61,7 @@
+ 	}
+ 
+ 	got := Render(NewStyles(true), snapshot, time.Second, 1, 100, 0, [3]int8{}, DefaultSections(), 0)
+-	if !strings.Contains(got, "PERF MAX") {
++	if !strings.Contains(got, "FREQ MAX") {
+ 		t.Fatalf("active max-performance state missing from status row:\n%s", got)
+ 	}
+ }

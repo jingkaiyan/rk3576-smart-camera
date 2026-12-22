@@ -1,0 +1,15 @@
+[Unit]
+Description=Independent silent HEVC event recorder
+After=rk3576-camera-monitor.service
+PartOf=rk3576-camera-monitor.service
+RequiresMountsFor=/data/device
+[Service]
+EnvironmentFile=/etc/k7-media.env
+ExecStart=/opt/rk3576/bin/monitor_service events /data/device/events
+Restart=always
+RestartSec=2
+TimeoutStopSec=20
+CPUAffinity=0 1 2 3
+Nice=5
+UMask=0077
+LimitCORE=0

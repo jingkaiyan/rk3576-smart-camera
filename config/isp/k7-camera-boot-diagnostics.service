@@ -1,0 +1,10 @@
+[Unit]
+Description=Record K7 camera and network startup diagnostics
+After=rk3576-display.service rkaiq_3A.service systemd-networkd.service
+
+[Service]
+Type=oneshot
+StateDirectory=rk3576/diagnostics
+StateDirectoryMode=0700
+ExecStart=/opt/rk3576/bin/k7-camera-boot-diagnostics
+TimeoutStartSec=10

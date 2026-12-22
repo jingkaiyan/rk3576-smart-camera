@@ -1,0 +1,182 @@
+Subject: [PATCH] media: rkisp: trace frame stages for latency analysis
+
+Add opt-in CPU observation points without changing the product kernel.
+These are not exposure or hardware bus timestamps.
+
+---
+diff --git a/drivers/media/platform/rockchip/isp/Makefile b/drivers/media/platform/rockchip/isp/Makefile
+--- a/drivers/media/platform/rockchip/isp/Makefile
++++ b/drivers/media/platform/rockchip/isp/Makefile
+@@ -1,5 +1,8 @@
+ # SPDX-License-Identifier: GPL-2.0
+ obj-$(CONFIG_VIDEO_ROCKCHIP_ISP) += video_rkisp.o
++
++# define_trace.h reincludes the driver-local pipeline trace header.
++CFLAGS_rkisp.o += -I$(src)
+ 
+ video_rkisp-objs += hw.o \
+ 		dev.o \
+diff --git a/drivers/media/platform/rockchip/isp/capture.c b/drivers/media/platform/rockchip/isp/capture.c
+--- a/drivers/media/platform/rockchip/isp/capture.c
++++ b/drivers/media/platform/rockchip/isp/capture.c
+@@ -12,6 +12,7 @@
+ #include "dev.h"
+ #include "regs.h"
+ #include "rkisp_tb_helper.h"
++#include "trace_pipeline.h"
+ 
+ #define STREAM_MIN_MP_SP_INPUT_WIDTH		STREAM_MIN_RSZ_OUTPUT_WIDTH
+ #define STREAM_MIN_MP_SP_INPUT_HEIGHT		STREAM_MIN_RSZ_OUTPUT_HEIGHT
+@@ -1640,6 +1641,9 @@
+ 			v4l2_dbg(0, rkisp_debug, &stream->ispdev->v4l2_dev,
+ 				 "seq:%d data no update:%llx %llx\n",
+ 				 buf->vb.sequence, *data, *(data + 1));
++		trace_rkisp_frame_stage(stream->ispdev->dev_id, stream->id,
++				       buf->vb.sequence, buf->vb.vb2_buf.index,
++				       buf->vb.vb2_buf.timestamp, 0, "tasklet_run");
+ 		vb2_buffer_done(&buf->vb.vb2_buf,
+ 				stream->streaming ? VB2_BUF_STATE_DONE : VB2_BUF_STATE_ERROR);
+ 	}
+@@ -1654,6 +1658,9 @@
+ 		return;
+ 	spin_lock_irqsave(&stream->vbq_lock, lock_flags);
+ 	list_add_tail(&buf->queue, &stream->buf_done_list);
++	trace_rkisp_frame_stage(stream->ispdev->dev_id, stream->id,
++			       buf->vb.sequence, buf->vb.vb2_buf.index,
++			       buf->vb.vb2_buf.timestamp, 0, "tasklet_queued");
+ 	spin_unlock_irqrestore(&stream->vbq_lock, lock_flags);
+ 	tasklet_schedule(&stream->buf_done_tasklet);
+ }
+diff --git a/drivers/media/platform/rockchip/isp/capture_v39.c b/drivers/media/platform/rockchip/isp/capture_v39.c
+--- a/drivers/media/platform/rockchip/isp/capture_v39.c
++++ b/drivers/media/platform/rockchip/isp/capture_v39.c
+@@ -12,6 +12,7 @@
+ #include <media/videobuf2-dma-sg.h>
+ #include "dev.h"
+ #include "regs.h"
++#include "trace_pipeline.h"
+ 
+ /*			ISP39
+  *        /M|--->|-->mainpath------------------->ddr
+@@ -1092,6 +1093,8 @@
+ 			ns = ktime_get_ns();
+ 		buf->vb.sequence = i;
+ 		buf->vb.vb2_buf.timestamp = ns;
++		trace_rkisp_frame_stage(dev->dev_id, stream->id, i,
++				       vb2_buf->index, ns, 0, "mi_complete");
+ 		ns = ktime_get_ns();
+ 		stream->dbg.interval = ns - stream->dbg.timestamp;
+ 		stream->dbg.delay = ns - dev->isp_sdev.frm_timestamp;
+diff --git a/drivers/media/platform/rockchip/isp/rkisp.c b/drivers/media/platform/rockchip/isp/rkisp.c
+--- a/drivers/media/platform/rockchip/isp/rkisp.c
++++ b/drivers/media/platform/rockchip/isp/rkisp.c
+@@ -52,6 +52,9 @@
+ #include "isp_external.h"
+ #include "regs.h"
+ #include "rkisp_tb_helper.h"
++
++#define CREATE_TRACE_POINTS
++#include "trace_pipeline.h"
+ 
+ #define ISP_V4L2_EVENT_ELEMS 4
+ 
+@@ -897,8 +900,12 @@
+ 	v4l2_dbg(2, rkisp_debug, &dev->v4l2_dev,
+ 		 "readback frame:%d time:%d 0x%x try:%d\n",
+ 		 cur_frame_id, dma2frm + 1, val, is_try);
+-	if (!hw->is_shutdown)
++	if (!hw->is_shutdown) {
+ 		rkisp_unite_write(dev, CSI2RX_CTRL0, val, true);
++		trace_rkisp_frame_stage(dev->dev_id, -1, cur_frame_id, -1,
++				       dev->dmarx_dev.cur_frame.timestamp,
++				       0, "readback_kick");
++	}
+ }
+ 
+ static void rkisp_fast_switch_rx_buf(struct rkisp_device *dev, bool is_current)
+@@ -1076,16 +1083,28 @@
+ 		trigger = arg;
+ 		if (!trigger)
+ 			break;
+-		if (!kfifo_is_full(fifo))
++		if (!kfifo_is_full(fifo)) {
+ 			kfifo_in(fifo, trigger, sizeof(*trigger));
+-		else
++			trace_rkisp_frame_stage(dev->dev_id, -1, trigger->frame_id,
++					       -1, trigger->frame_timestamp,
++					       kfifo_len(fifo) / sizeof(*trigger),
++					       "raw_queued");
++		} else {
+ 			v4l2_err(&dev->v4l2_dev, "rdbk fifo is full\n");
++		}
+ 		break;
+ 	case T_CMD_DEQUEUE:
+ 		if (!kfifo_is_empty(fifo))
+ 			ret = kfifo_out(fifo, arg, sizeof(struct isp2x_csi_trigger));
+ 		if (!ret)
+ 			ret = -EINVAL;
++		else {
++			trigger = arg;
++			trace_rkisp_frame_stage(dev->dev_id, -1, trigger->frame_id,
++					       -1, trigger->frame_timestamp,
++					       kfifo_len(fifo) / sizeof(*trigger),
++					       "raw_dequeued");
++		}
+ 		break;
+ 	case T_CMD_LEN:
+ 		val = kfifo_len(fifo) / sizeof(struct isp2x_csi_trigger);
+diff --git a/drivers/media/platform/rockchip/isp/trace_pipeline.h b/drivers/media/platform/rockchip/isp/trace_pipeline.h
+new file mode 100644
+--- /dev/null
++++ b/drivers/media/platform/rockchip/isp/trace_pipeline.h
+@@ -0,0 +1,50 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#undef TRACE_SYSTEM
++#define TRACE_SYSTEM rkisp_pipeline
++
++#if !defined(_RKISP_TRACE_PIPELINE_H) || defined(TRACE_HEADER_MULTI_READ)
++#define _RKISP_TRACE_PIPELINE_H
++
++#include <linux/tracepoint.h>
++
++/* CPU observation points, not sensor exposure or hardware bus timestamps. */
++TRACE_EVENT(rkisp_frame_stage,
++
++	TP_PROTO(int dev_id, int stream_id, u32 sequence, int index,
++		 u64 timestamp, u32 depth, const char *stage),
++
++	TP_ARGS(dev_id, stream_id, sequence, index, timestamp, depth, stage),
++
++	TP_STRUCT__entry(
++		__field(int, dev_id)
++		__field(int, stream_id)
++		__field(u32, sequence)
++		__field(int, index)
++		__field(u64, timestamp)
++		__field(u32, depth)
++		__string(stage, stage)
++	),
++
++	TP_fast_assign(
++		__entry->dev_id = dev_id;
++		__entry->stream_id = stream_id;
++		__entry->sequence = sequence;
++		__entry->index = index;
++		__entry->timestamp = timestamp;
++		__entry->depth = depth;
++		__assign_str(stage, stage);
++	),
++
++	TP_printk("dev=%d stream=%d sequence=%u index=%d timestamp=%llu depth=%u stage=%s",
++		  __entry->dev_id, __entry->stream_id, __entry->sequence,
++		  __entry->index, __entry->timestamp, __entry->depth,
++		  __get_str(stage))
++);
++
++#endif
++
++#undef TRACE_INCLUDE_PATH
++#define TRACE_INCLUDE_PATH .
++#undef TRACE_INCLUDE_FILE
++#define TRACE_INCLUDE_FILE trace_pipeline
++#include <trace/define_trace.h>

@@ -1,0 +1,77 @@
+--- a/drivers/media/i2c/imx415.c
++++ b/drivers/media/i2c/imx415.c
+@@ -492,7 +492,7 @@
+ 	{REG_NULL, 0x00},
+ };
+ 
+-static __maybe_unused const struct regval imx415_linear_10bit_3864x2192_1440M_24M_regs[] = {
++static __maybe_unused const struct regval imx415_bin_12bit_fhd60_1440M_24M_regs[] = {
+ 	{0x3008, 0x54},	/* BCWAIT_TIME_L */
+ 	{0x3009, 0x00},	/* BCWAIT_TIME_H */
+ 
+@@ -500,7 +500,11 @@
+ 	{0x300B, 0x00},	/* CPWAIT_TIME_H */
+ 
+ 	{0x301C, 0x00}, /* WINMODE - All-pixel */
+-	{0x3022, 0x00},	/* ADDMODE - All-pixel */
++	{0x3020, 0x01}, /* HADD */
++	{0x3021, 0x01}, /* VADD */
++	{0x3022, 0x01}, /* ADDMODE */
++	{0x30D9, 0x02},
++	{0x30DA, 0x01},
+ 
+ 	{0x3024, 0xCA},	/* VMAX_L - VMAX = 0x08CA = 2250 */
+ 	{0x3025, 0x08},	/* VMAX_M */
+@@ -512,7 +516,7 @@
+ 	{0x3030, 0x01},
+ 
+ 	{0x3031, 0x00},	/* ADBIT - 10bit */
+-	{0x3032, 0x00},	/* MDBIT - RAW10 */
++	{0x3032, 0x01}, /* 10-bit ADC, 12-bit summed output */
+ 	{0x3033, 0x08},	/* SYS_MODE */
+ 
+ 	{0x3034, 0x08},	/* SYS_MODE */
+@@ -588,7 +592,7 @@
+  * }
+  */
+ 
+-/* Project scope: 4-lane RAW10 only. Experimental RAW12 modes are archived. */
++/* Project scope: 4-lane. Linear 24 MHz uses binning, 37 MHz modes retain RAW10. */
+ static const struct imx415_mode supported_modes[] = {
+ 	{
+ 		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+@@ -610,9 +614,9 @@
+ 		.xvclk = IMX415_XVCLK_FREQ_37M,
+ 	},
+ 	{
+-		.bus_fmt = MEDIA_BUS_FMT_SGBRG10_1X10,
+-		.width = 3864,
+-		.height = 2192,
++		.bus_fmt = MEDIA_BUS_FMT_SGBRG12_1X12,
++		.width = 1944,
++		.height = 1097,
+ 		.max_fps = {
+ 			.numerator = 10000,
+ 			.denominator = 600000,
+@@ -621,10 +625,10 @@
+ 		.hts_def = 0x042a * IMX415_4LANES * 2,
+ 		.vts_def = 0x08ca,
+ 		.global_reg_list = imx415_global_10bit_3864x2192_regs,
+-		.reg_list = imx415_linear_10bit_3864x2192_1440M_24M_regs,
++		.reg_list = imx415_bin_12bit_fhd60_1440M_24M_regs,
+ 		.hdr_mode = NO_HDR,
+ 		.mipi_freq_idx = 5,
+-		.bpp = 10,
++		.bpp = 12,
+ 		.vc[PAD0] = 0,
+ 		.xvclk = IMX415_XVCLK_FREQ_24M,
+ 	},
+@@ -2447,7 +2451,7 @@
+ 				     "No mode for %u lanes, xvclk %lu Hz, HDR %u\n",
+ 				     lanes, xvclk_rate, hdr_mode);
+ 
+-	dev_info(dev, "selected %ux%u, xvclk %lu Hz, HDR %u\n",
++	dev_info(dev, "k7_fhd60 selected %ux%u, xvclk %lu Hz, HDR %u\n",
+ 		 imx415->cur_mode->width, imx415->cur_mode->height,
+ 		 xvclk_rate, hdr_mode);
+ 

@@ -1,0 +1,19 @@
+From: K7 BSP maintainers <bsp@example.invalid>
+Subject: [PATCH] pseudo: declare mount_attr before generated wrapper prototypes
+
+Ubuntu 20.04 mount headers do not declare struct mount_attr. Each prototype
+otherwise creates a distinct function-scope tag and fails compilation.
+The wrappers only forward a pointer, so an incomplete file-scope type suffices.
+
+Upstream-Status: Pending
+--- a/pseudo_wrappers.c
++++ b/pseudo_wrappers.c
+@@ -42,6 +42,8 @@
+ #include <sys/statvfs.h>
+ #endif
+ 
++struct mount_attr;
++
+ #include "pseudo_wrapfuncs.h"
+ #include "pseudo_ipc.h"
+ #include "pseudo_client.h"

@@ -1,0 +1,14 @@
+[Unit]
+Description=RK3576 on-demand camera substreams
+After=rk3576-camera-monitor.service
+PartOf=rk3576-camera-monitor.service
+
+[Service]
+EnvironmentFile=/etc/k7-media.env
+ExecStartPre=/bin/sh -c 'while ! grep -q "Output     rkisp_mainpath" /proc/rkisp-vir2; do sleep 1; done'
+ExecStart=/opt/k7-compat/lib/ld-linux-aarch64.so.1 --library-path /opt/k7-compat/lib /opt/rk3576/bin/camera_substreams /dev/video52 /data/device/substream.key
+Restart=on-failure
+RestartSec=4
+
+[Install]
+WantedBy=rk3576-camera-monitor.service

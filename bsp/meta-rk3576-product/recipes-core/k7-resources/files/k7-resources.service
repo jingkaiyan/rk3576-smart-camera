@@ -1,0 +1,8 @@
+[Unit]
+Description=Select a verified K7 resource set before starting camera roles
+RequiresMountsFor=/data
+Before=rk3576-camera-monitor.service rk3576-panel.service rk3576-events.service
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/k7-resources prepare
+RemainAfterExit=yes

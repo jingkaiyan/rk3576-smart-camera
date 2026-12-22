@@ -1,0 +1,6 @@
+[Unit]
+Description=Reboot a K7 candidate without confirmation
+ConditionKernelCommandLine=k7.trial=1
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'rc=0; /usr/sbin/k7-bootctl expired || rc=$?; if [ "$rc" != 2 ]; then sync; systemctl reboot --no-block; fi'

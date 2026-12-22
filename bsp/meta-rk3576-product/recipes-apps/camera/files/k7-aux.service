@@ -1,0 +1,20 @@
+[Unit]
+Description=Single DMA-BUF owner for K7 ISP selfpath
+After=rk3576-camera-monitor.service
+PartOf=rk3576-camera-monitor.service
+Before=rk3576-camera-substreams.service
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+EnvironmentFile=/etc/k7-media.env
+Environment=K7_CAPTURE_ROLE=selfpath K7_AUX_SIZE=720p K7_SPLIT_DISPLAY=1 RKROBOT_UPLINK_SIZE=1080p
+Environment=RKROBOT_CAMERA_READ_ONLY=1 RKROBOT_IPC_BUFFERS=12 RKROBOT_CLUSTER_POLICY=1
+ExecStartPre=/bin/sh -c 'until grep -q "Output     rkisp_mainpath Format:NV12 Size:1920x1080" /proc/rkisp-vir2; do sleep 0.05; done'
+ExecStart=/opt/rk3576/bin/dma_capture_service /run/rk3576-monitor/aux.sock 0
+Restart=on-failure
+RestartSec=1
+TimeoutStartSec=12
+TimeoutStopSec=5
+UMask=0077
+LimitCORE=0

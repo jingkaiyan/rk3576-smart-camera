@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+umask 077
+cd /data/k7-fhd/ota
+[[ -s state ]] || exit 0
+read -r phase next size sha reason boot <state
+[[ $phase == confirmed || $phase == rebooting || $phase == installing || $phase == downloading ]] || exit 0
+[[ $boot != "$(cat /proc/sys/kernel/random/boot_id)" ]] || exit 0
+for i in {1..55}; do
+ if k7-bootctl status |grep -q ' trial=- ';then
+   if [[ $(cat /etc/k7-version) == "$next" ]];then result=confirmed;elif [[ $phase == rebooting ]];then result=rollback;else exit 0;fi
+   for n in 1 2 3;do k7-release report "$sha" "$result" && exit 0;sleep 5;done
+   exit 1
+ fi
+ sleep 2
+done

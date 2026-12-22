@@ -1,0 +1,138 @@
+{
+  "scope": "Qt5 GPU preview phase 1",
+  "manual_camera_acceptance": "pending_user_not_at_display",
+  "files": [
+    {
+      "path": "qt_video_main.cpp",
+      "sha256": "d6201cfb6d51e891eb06a552134f0007fe5da1dbf6d4afa79367b1e52e5b53f7"
+    },
+    {
+      "path": "qt_video_session.cpp",
+      "sha256": "924e80c17b01bb17084161c5ca77ff063f1b5d7ed4c682a6147178db5ed1b9cc"
+    },
+    {
+      "path": "qt_video_session.hpp",
+      "sha256": "bcc6e4ff46d8a8eb182413c4dc6b61a340ec2a80f737dfca45da59997f320d65"
+    },
+    {
+      "path": "qt_video.qml",
+      "sha256": "4ebaee4e6dc739ddab88317a875d64afa723cf4c64c1aff820e2d61f1df03de3"
+    },
+    {
+      "path": "qt_video.qrc",
+      "sha256": "3386bc21e76ce1392c49106f30d9992de29261bc50ad46ccc48051b010ad06ce"
+    },
+    {
+      "path": "tests/qt_video_lifecycle_test.cpp",
+      "sha256": "fae8a57637d672806e6387714dc06acad4d3d4d7b34a20c819650fab227e7ce6"
+    },
+    {
+      "path": "support/run_qt_video.sh",
+      "sha256": "cb06484f0d01458d546890da32736c4eb774782e61cea7e91257c5a04eb99aaa"
+    },
+    {
+      "path": "docs/Qt_GPU视频预览第一阶段_20261027.md",
+      "sha256": "81036f252a7b0267a21b40c047cb21b32d38c794456d9b9ac9a7f725929b38d2"
+    },
+    {
+      "path": "third_party/gst-qt5/CMakeLists.txt",
+      "sha256": "b9338758751cd3fda203710669ba77067b411dae8dbdc4d4e4e7457187d9c490"
+    },
+    {
+      "path": "third_party/gst-qt5/COPYING",
+      "sha256": "6095e9ffa777dd22839f7801aa845b31c9ed07f3d6bf8a26dc5d2dec8ccc0ef3"
+    },
+    {
+      "path": "third_party/gst-qt5/gstplugin.cc",
+      "sha256": "002500cce2f34444c9655303ea23f7c731de30d80007d6f4812539b9017e8422"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqsgmaterial.cc",
+      "sha256": "cae9ce86cbdd8a576ea1d20ec04edb32746eb0e858329245ca167d1e877b5697"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqsgmaterial.h",
+      "sha256": "d8e9e7900bfc93d3fa6d49f4e22bed451a07e4023c4079376cb58597df2dc38b"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtelement.cc",
+      "sha256": "f0740e8cadef276f457fe7f5d5ee9148643da7322c253815a0a2af9ef9812c4e"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtelements.h",
+      "sha256": "a46d5ad4e5381252894dd2375eece2f97470ec322ecc8ca18e41b3942aeba4ef"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtgl.h",
+      "sha256": "f22ebd6d31365f6ce4071031bd6987ae56fe6cf37520eb4679f8ad723ffc5a76"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtglutility.cc",
+      "sha256": "4804614d6f8aeb3a28c9690e14e39cc004f698fe72592b7e7d3ecc7db27a8416"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtglutility.h",
+      "sha256": "a7ed3a4097e43d00517a7650d288de8d98587c84324dddb1a4080162ef1f4d72"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtoverlay.cc",
+      "sha256": "e658138a85f22a951511890d2229817f4380c2f91b4a9e0c544f364fdc49ebe3"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtoverlay.h",
+      "sha256": "1a2960008070a722d4154d71c73a5c08409dadc316c98aa286d316e2cb856f9f"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtsink.cc",
+      "sha256": "1b4980bcd3f9437b187bccdababaaff659e0e51fb3714e15710732ef72068bcc"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtsink.h",
+      "sha256": "bae371849e9f62e88285d5cf073f90f7fc517c0a347e118998c47869dcb4061d"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtsrc.cc",
+      "sha256": "38f93c52cb39a6a6e34e5797e04113a04b5c4b917e78916ead790df42ffa162d"
+    },
+    {
+      "path": "third_party/gst-qt5/gstqtsrc.h",
+      "sha256": "cd5cbe0f1668221e8f426129442df1d4246d790d358d85c0ffacf353f08c64e0"
+    },
+    {
+      "path": "third_party/gst-qt5/PATCHES.md",
+      "sha256": "fb182be1fbc30b52a49c602d41430e5cc2ff197570ae5c920468e208fdc8b34e"
+    },
+    {
+      "path": "third_party/gst-qt5/qtglrenderer.cc",
+      "sha256": "5b1cf1d5924eec7ea36aa534fe41d10479375bbae8b58b84c682502f83c8b62b"
+    },
+    {
+      "path": "third_party/gst-qt5/qtglrenderer.h",
+      "sha256": "5ae7137774363068b19c069921ad31999cad194c99c90746a6fc9f865c1af4fa"
+    },
+    {
+      "path": "third_party/gst-qt5/qtitem.cc",
+      "sha256": "5410c2d3f651e31d44f86269cde6b2800b98ceb2edcc37bc25381ea7a3708533"
+    },
+    {
+      "path": "third_party/gst-qt5/qtitem.h",
+      "sha256": "5abb3bd6bd03177872361d85c8c181e9ef7e24fa68a63b3733c488509a1adcca"
+    },
+    {
+      "path": "third_party/gst-qt5/qtwindow.cc",
+      "sha256": "1a3a6a06c30ad1973c232f40b3009e3c33fa46d2f1833edac9698b6143935e31"
+    },
+    {
+      "path": "third_party/gst-qt5/qtwindow.h",
+      "sha256": "90feeb37c1de5fe4015edec37aa2657d08a94295213add90ccb27f9c1aa88a62"
+    },
+    {
+      "path": "third_party/gst-qt5/rk3576-egl-gles.patch",
+      "sha256": "9f5d6f2a186ee5e95218b540248fb098dcf2ceb8ff2c3d3e01b5ca993c675120"
+    },
+    {
+      "path": "third_party/gst-qt5/UPSTREAM.json",
+      "sha256": "98b7ce781a0073bcb323af4991f7051f16188bb236fa9ff59b0e4ad49f3ae318"
+    }
+  ]
+}

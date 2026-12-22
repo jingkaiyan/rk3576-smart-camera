@@ -1,0 +1,8 @@
+[Unit]
+Description=K7 trial confirmation deadline
+ConditionKernelCommandLine=k7.trial=1
+[Timer]
+OnBootSec=120s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

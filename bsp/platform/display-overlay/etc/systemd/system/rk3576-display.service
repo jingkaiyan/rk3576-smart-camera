@@ -1,0 +1,30 @@
+[Unit]
+Description=RK3576 Qt Quick camera display
+After=systemd-udev-trigger.service rkaiq_3A.service alsa-restore.service
+Wants=rkaiq_3A.service alsa-restore.service
+
+[Service]
+Type=simple
+Environment=QT_QPA_PLATFORM=eglfs
+Environment=QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+Environment=QT_QPA_EGLFS_KMS_CONFIG=/run/rk3576-display/eglfs.json
+Environment=QT_QPA_EGLFS_KMS_ATOMIC=1
+Environment=RKROBOT_PREVIEW_BACKEND=auto
+Environment=RKROBOT_UNIFIED_ATOMIC=1
+Environment=RKROBOT_MIC_PROFILE=k7-analog
+Environment=RKROBOT_AUDIO_BACKEND=alsa
+Environment=RKROBOT_ALSA_DEVICE=plughw:CARD=rockchipes8388,DEV=0
+Environment=GST_GL_PLATFORM=egl
+Environment=GST_GL_API=gles2
+Environment=GST_GL_WINDOW=gbm
+Environment=XDG_RUNTIME_DIR=/run/rk3576-display
+RuntimeDirectory=rk3576-display
+RuntimeDirectoryMode=0700
+ExecStartPre=/opt/rk3576/bin/display_setup /dev/dri/card0 /run/rk3576-display/eglfs.json
+ExecStart=/opt/rk3576/bin/video_ui --source camera --camera-profile 1080p60 --auto-start
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

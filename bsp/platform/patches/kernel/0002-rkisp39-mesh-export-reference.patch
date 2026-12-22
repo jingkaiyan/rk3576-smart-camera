@@ -1,0 +1,25 @@
+Subject: [PATCH] media: rkisp39: retain mesh DMA-BUF reference on re-export
+
+The existing mesh buffer owns one DMA-BUF reference. dma_buf_fd transfers
+one reference to the caller's descriptor, so take a separate reference for
+every re-export. Without it, closing that FD frees the driver's DMA-BUF and
+later streamoff uses a dangling pointer. Balance the added reference if
+FD allocation fails.
+
+--- a/drivers/media/platform/rockchip/isp/isp_params_v39.c
++++ b/drivers/media/platform/rockchip/isp/isp_params_v39.c
+@@ -4650,9 +4650,13 @@
+ 				rkisp_free_buffer(params_vdev->dev, buf);
+ 			} else {
+ 				is_alloc = false;
++				/* dma_buf_fd() transfers this reference to the new FD. */
++				get_dma_buf(buf->dbuf);
+ 				buf->dma_fd = dma_buf_fd(buf->dbuf, O_CLOEXEC);
+-				if (buf->dma_fd < 0)
++				if (buf->dma_fd < 0) {
++					dma_buf_put(buf->dbuf);
+ 					goto err;
++				}
+ 			}
+ 		}
+ 		if (is_alloc) {

@@ -1,0 +1,50 @@
+#!/bin/sh
+set -efu
+umask 077
+case "$#:${1:-}" in 0:|1:--install) ;; *) exit 64;;esac
+grep -q ' /data ' /proc/self/mountinfo
+exec 7>/run/k7-download.lock
+flock -n 7 || exit 75
+mkdir -p /data/rauc/download
+cd /data/rauc/download
+rm -f ready
+d=$(mktemp -d /run/k7-dl.XXXXXX)
+trap 'rm -f "$d"/idx "$d"/sig "$d"/body "$d"/info; rmdir "$d"' EXIT
+for attempt in 1 2;do
+ offer=$(k7-release)
+ test "$offer" != NO_UPDATE || exit 76
+ read -r status version slot size sha extra <<END
+$offer
+END
+ test "$status" = AVAILABLE && test -z "$extra" || exit 1
+ test "$sha" = "$K7_EXPECT" || exit 76
+ curl -q --noproxy '*' --cacert /etc/k7-release/tls.pem --tlsv1.3 \
+  --key /data/k7-identity/client.key --cert /data/k7-identity/client.crt \
+  --proto '=https' -fsS --max-time 15 --connect-timeout 5 --max-filesize 40000 \
+  "https://10.16.48.202:38878/v1/index/$sha" -o "$d/idx"
+ head -n 1 "$d/idx" | openssl base64 -d -A >"$d/sig"
+ sed '1d' "$d/idx" >"$d/body"
+ openssl dgst -sha256 -verify /etc/k7-release/manifest.pub -signature "$d/sig" "$d/body"
+ if k7-fetch "$sha" "$size" "$d/body";then break;else rc=$?;fi
+ if [ "$rc" != 76 ] || [ "$attempt" = 2 ];then exit "$rc";fi
+done
+echo "$sha  candidate.raucb" |sha256sum -c -
+k7-trust
+rauc info --output-format=shell candidate.raucb >"$d/info"
+grep -Fxq "RAUC_MF_COMPATIBLE='kickpi-k7-f13'" "$d/info"
+grep -Fxq "RAUC_MF_VERSION='$version'" "$d/info"
+grep -Fxq "RAUC_MF_FORMAT='verity'" "$d/info"
+grep -Fxq "RAUC_MF_IMAGES='3'" "$d/info"
+case "$slot" in A) target=a;; B) target=b;; *) exit 1;; esac
+for image in rootfs.img linear-$target.img hdr-$target.img;do
+ grep '^RAUC_IMAGE_NAME_' "$d/info"|cut -d= -f2 |grep -Fxq "'$image'"
+done
+latest=$(k7-release)
+test "$offer" = "$latest" || { echo 'offer withdrawn or changed' >&2;exit 76; }
+echo "$offer" >ready.tmp
+mv -f ready.tmp ready
+echo "READY $version $slot"
+if [ "$#" = 1 ];then
+ k7-install "$PWD/candidate.raucb"
+ rm -f ready
+fi

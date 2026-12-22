@@ -1,0 +1,12 @@
+[Unit]
+Description=K7 local health checks before trial slot confirmation
+ConditionKernelCommandLine=k7.trial=1
+After=local-fs.target k7-resources.service
+Wants=k7-resources.service
+[Service]
+Type=simple
+ExecStart=/usr/sbin/k7-confirm
+TimeoutStopSec=3
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

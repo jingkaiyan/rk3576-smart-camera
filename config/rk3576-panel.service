@@ -1,0 +1,22 @@
+[Unit]
+Description=Optional local camera panel
+After=rk3576-camera-monitor.service
+PartOf=rk3576-camera-monitor.service
+[Service]
+EnvironmentFile=/etc/k7-media.env
+Environment=K7_REMOTE_AI=1 K7_DEMAND=1 RKROBOT_CAMERA_READ_ONLY=1 RKROBOT_CLUSTER_POLICY=1
+Environment=RKROBOT_UPLINK_MANAGED=1 RKROBOT_UPLINK_SIZE=2160p RKROBOT_IPC_BUFFERS=12
+Environment=RKROBOT_DMA_SOCKET=/run/rk3576-monitor/camera.sock
+Environment=QT_QPA_PLATFORM=eglfs QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+Environment=QT_QPA_EGLFS_KMS_CONFIG=/run/rk3576-monitor/eglfs.json QT_QPA_EGLFS_KMS_ATOMIC=1
+Environment=RKROBOT_PREVIEW_BACKEND=auto RKROBOT_UNIFIED_ATOMIC=1
+Environment=XDG_RUNTIME_DIR=/run/rk3576-monitor
+Environment=GST_GL_PLATFORM=egl GST_GL_API=gles2 GST_GL_WINDOW=gbm
+Environment=RKROBOT_AUDIO_BACKEND=alsa RKROBOT_ALSA_DEVICE=plughw:CARD=rockchipes8388,DEV=0
+ExecStart=/bin/sh /opt/rk3576/bin/k7-panel.sh
+Restart=always
+RestartSec=2
+KillMode=mixed
+TimeoutStopSec=8
+UMask=0077
+LimitCORE=0

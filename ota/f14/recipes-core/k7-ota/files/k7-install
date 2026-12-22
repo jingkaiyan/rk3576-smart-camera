@@ -1,0 +1,26 @@
+#!/bin/sh
+# Only entry point for offline installation. Keep the F13 lock through stage.
+set -eu
+umask 077
+test "$#" = 1 && test -f "$1" || exit 64
+exec 9>/run/k7-system-slot.lock
+flock -n 9 || { echo "installer busy" >&2; exit 75; }
+export K7_LOCK_HELD=1
+state=$(k7-bootctl status)
+case "$state" in
+  "active=linear-a confirmed=linear-a trial=- "*) active=A;target=b;;
+  "active=linear-b confirmed=linear-b trial=- "*) active=B;target=a;;
+  *) echo "not confirmed linear" >&2; exit 1;;
+esac
+echo "$state" | grep -q 'trial_boot=0 valid=11$'
+test -c /dev/mapper/control
+grep -q ' /data ' /proc/self/mountinfo
+mkdir -p /data/rauc
+export K7_TARGET=$target
+export K7_TX=$(mktemp -d /run/k7-install.XXXXXX)
+trap 'rm -f "$K7_TX/state" "$K7_TX/verified"; rmdir "$K7_TX"' EXIT
+echo "$state" >"$K7_TX/state"
+rauc install --override-boot-slot="$active" "$(readlink -f "$1")"
+test "$(cat "$K7_TX/verified")" = "$target"
+sync
+k7-bootctl stage

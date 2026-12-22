@@ -1,0 +1,18 @@
+{
+  "gradle": {
+    "version": "7.6.4",
+    "sha256": "bed1da33cca0f557ab13691c77f38bb67388119e4794d113e051039b80af9bb1"
+  },
+  "sdk": [
+    {
+      "package": "platforms;android-33",
+      "archive": "platform-33-ext3_r03.zip",
+      "checksum": "394bc86d8d3452aa4d419b67743025a6fb2cd9d0"
+    },
+    {
+      "package": "build-tools;33.0.2",
+      "archive": "build-tools_r33.0.2-linux.zip",
+      "checksum": "9def17c815f46ac09024ebb674466d39d039255c"
+    }
+  ]
+}

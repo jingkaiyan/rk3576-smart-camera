@@ -1,0 +1,19 @@
+Subject: [PATCH] rkaiq 3A server: rebuild engine after stream-off
+
+The ISP39 kernel clears module enables at stream-off. Reusing the stopped
+AIQ context can omit initial enable updates on the next stream. Recreate
+the context while the independent event subscription stays active.
+
+--- a/rkaiq_3A_server/rkaiq_3A_server.cpp
++++ b/rkaiq_3A_server/rkaiq_3A_server.cpp
+@@ -303,6 +303,10 @@
+         DBG("%s: wait stream stop event success ...\n", media_info->mdev_path);
+ 
+         stop_engine(media_info);
++        // Stream-off resets the ISP modules. Recreate the engine so the next
++        // stream queues complete initial parameters, including AE/AWB/Gamma.
++        deinit_engine(media_info);
++        init_engine(media_info);
+     }
+ 
+     subscrible_stream_event(media_info, isp_fd, false);

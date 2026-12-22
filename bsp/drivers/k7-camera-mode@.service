@@ -1,0 +1,6 @@
+[Unit]
+Description=Select verified K7 camera boot image (%i)
+[Service]
+Type=oneshot
+ExecStart=/opt/rk3576/bin/k7-camera-boot-mode apply %i
+TimeoutStartSec=120

@@ -1,0 +1,25 @@
+[Unit]
+Description=RK3576 autonomous camera uplink
+Wants=network.target rkaiq_3A.service
+After=network.target rkaiq_3A.service
+Conflicts=rk3576-display.service
+ConditionPathExists=/data/device/publish.url
+
+[Service]
+Type=simple
+RuntimeDirectory=rk3576-uplink
+RuntimeDirectoryMode=0700
+UMask=0077
+EnvironmentFile=/etc/k7-media.env
+Environment=RKROBOT_CAMERA_READ_ONLY=1
+Environment=RKROBOT_CLUSTER_POLICY=1
+ExecStartPre=/opt/rk3576/bin/resource_status --admit
+ExecStartPre=/usr/bin/rk3576-camera-mode prepare-session
+ExecStart=/opt/rk3576/bin/dma_session /run/rk3576-uplink/camera.sock --prepare /usr/bin/rk3576-camera-mode rearm-online --capture /opt/rk3576/bin/dma_capture_service /run/rk3576-uplink/camera.sock 0 --consumer /opt/rk3576/bin/stream_service publish --endpoint-file /data/device/publish.url --bitrate 4000000 --minimum 500000
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

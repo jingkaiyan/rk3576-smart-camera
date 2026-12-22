@@ -1,0 +1,26 @@
+[Unit]
+ConditionFileNotEmpty=/data/k7-fhd/creds/p2p.key
+Description=K7 outbound authenticated signalling
+After=rk3576-srt-control.service
+RequiresMountsFor=/data/device
+StartLimitIntervalSec=0
+[Service]
+BindReadOnlyPaths=/data/k7-fhd/creds:/data/device
+EnvironmentFile=/etc/k7-media.env
+ExecStart=/opt/rk3576/bin/k7_signal 10.16.48.202
+Restart=always
+RestartSec=3
+CPUQuota=100%
+CPUAffinity=0 1 2 3
+MemoryMax=192M
+TasksMax=160
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/run/rk3576-srt
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+[Install]
+WantedBy=multi-user.target

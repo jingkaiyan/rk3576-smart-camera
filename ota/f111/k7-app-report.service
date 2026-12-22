@@ -1,0 +1,6 @@
+[Unit]
+After=network.target
+ConditionPathExists=/data/k7-fhd/ota/state
+[Service]
+Type=exec
+ExecStart=/bin/bash /usr/sbin/k7-app-boot

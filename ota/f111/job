@@ -1,0 +1,23 @@
+#!/bin/bash
+set -eu
+umask 077
+cd /data/k7-fhd/ota
+read -r phase next size sha reason boot <state
+[[ $phase == downloading && $boot == "$(cat /proc/sys/kernel/random/boot_id)" ]] || exit 1
+save(){
+ echo "$1 $next $size $sha ${2:-none} $boot" >job.tmp
+ mv job.tmp state
+ sync
+}
+exec >>/run/k7-app.log 2>&1
+if ! K7_EXPECT="$sha" /usr/sbin/k7-app-download;then
+ save failed download;exit 1
+fi
+d=/opt/k7-ota-cache
+if ! grep -Fqx "AVAILABLE $next $(awk '{print $3}' "$d/ready") $size $sha" "$d/ready";then
+ save failed changed;exit 1
+fi
+save installing
+if ! k7-install "$d/candidate.raucb";then save failed install;exit 1;fi
+save rebooting
+systemctl reboot || save failed reboot

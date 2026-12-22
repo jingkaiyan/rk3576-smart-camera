@@ -1,0 +1,62 @@
+# Sourced under the app lock by the API and the boot reconciliation service.
+# Keep the six-field public state readable by the previous firmware.
+atomic_line(){
+    local tmp
+    tmp=$(mktemp "./.$1.XXXXXX") || return 1
+    printf '%s\n' "$2" >"$tmp" && sync && mv -fT "$tmp" "$1" && sync
+}
+save_state(){
+    atomic_line state "$phase $next $size $sha $reason $boot"
+}
+begin_install(){
+    local status src seq
+    status=$(k7-bootctl status) || return 1
+    [[ $status =~ ^active=linear-([ab])\ confirmed=linear-([ab])\ trial=-\ left=0\ generation=([0-9]+)\ boot=([0-9]+)\ trial_boot=0\ valid=11$ ]] || return 1
+    src=${BASH_REMATCH[1]}
+    seq=${BASH_REMATCH[3]}
+    [[ $src == "${BASH_REMATCH[2]}" && $seq == "${BASH_REMATCH[4]}" ]] || return 1
+    boot=$(cat /proc/sys/kernel/random/boot_id)
+    atomic_line origin "$sha $boot $src $seq" || return 1
+    phase=downloading;reason=none
+    save_state
+}
+# Outputs confirmed, rollback, interrupted or pending. Unknown facts never
+# authorize another install. The marker is saved before starting the worker.
+classify(){
+    local status=$1 version=$2 src seq hash id gen slot
+    result=pending
+    [[ $status =~ ^active=linear-([ab])\ confirmed=linear-([ab])\ trial=-\ left=0\ generation=([0-9]+)\ boot=([0-9]+)\ trial_boot=[01]\ valid=11$ ]] || return 0
+    slot=${BASH_REMATCH[1]};gen=${BASH_REMATCH[3]}
+    [[ $slot == "${BASH_REMATCH[2]}" ]] || return 0
+    if [[ -s origin ]];then
+        read -r hash id src seq <origin || return 0
+        [[ $hash == "$sha" && $id == "$boot" && $src =~ ^[ab]$ && $seq =~ ^[0-9]{1,10}$ ]] || return 0
+        if [[ $slot != "$src" && $version == "$next" ]] && ((gen>seq));then
+            result=confirmed
+        elif [[ $slot == "$src" && $version != "$next" ]];then
+            if ((gen>seq));then result=rollback
+            elif ((gen==seq));then result=interrupted;fi
+        fi
+    elif [[ $version == "$next" ]];then
+        result=confirmed
+    elif [[ $phase == rebooting ]];then
+        result=rollback
+    else
+        result=interrupted
+    fi
+}
+reconcile(){
+    classify "$(k7-bootctl status 2>/dev/null || true)" "$version"
+    case "$result" in
+        pending) return 0;;
+        confirmed) phase=confirmed;reason=none;;
+        *) phase=failed;reason=$result;;
+    esac
+    local event=$result
+    if [[ $event == interrupted ]];then event=install_failed;fi
+    [[ $sha =~ ^[0-9a-f]{64}$ ]] || return 1
+    atomic_line "report-$sha" "$event"
+    save_state
+    busy=0
+}
+

@@ -1,0 +1,22 @@
+{
+  "boot_before": "9d3f5655-cf72-4199-95b6-1fa5ef0a89f4",
+  "cycles": [
+    {
+      "cycle": 1,
+      "desktop_after_stop": "active",
+      "desktop_vnc_listening": true,
+      "service": "NRestarts=0\nActiveState=active",
+      "remote_frames": 17,
+      "boot_id": "9d3f5655-cf72-4199-95b6-1fa5ef0a89f4"
+    },
+    {
+      "cycle": 2,
+      "desktop_after_stop": "active",
+      "desktop_vnc_listening": true,
+      "service": "NRestarts=0\nActiveState=active",
+      "remote_frames": 18,
+      "boot_id": "9d3f5655-cf72-4199-95b6-1fa5ef0a89f4"
+    }
+  ],
+  "boot_after": "9d3f5655-cf72-4199-95b6-1fa5ef0a89f4"
+}

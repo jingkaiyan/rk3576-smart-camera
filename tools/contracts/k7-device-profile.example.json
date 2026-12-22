@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "kind": "device_profile_design_example_not_runtime_config",
+  "runtime_usable": false,
+  "board": {
+    "model": "KICKPI K7",
+    "revision": "V1.2",
+    "soc": "RK3576",
+    "external_mcu_planned": false
+  },
+  "camera": {
+    "state": "previously_verified_not_reprobed_this_round",
+    "sensor": "IMX415",
+    "physical_count": 1,
+    "connector": "MIPI_CSI3",
+    "i2c_bus": 8,
+    "i2c_address_hex": "0x1a",
+    "mclk_hz": 24000000,
+    "role_selector": {
+      "media_bus_hint": "platform:rkisp-vir2",
+      "entity": "rkisp_mainpath",
+      "device_path_hint": "/dev/video51",
+      "must_resolve_at_runtime": true
+    }
+  },
+  "audio": {
+    "state": "unverified",
+    "microphone_model": null,
+    "speaker_model": null,
+    "transport": null,
+    "amplifier_present": null,
+    "capture_pcm": null,
+    "playback_pcm": null,
+    "codec_identity": null,
+    "native_formats": null,
+    "capture_playback_reference": null,
+    "user_supplied_accessory_description": {
+      "microphone": "two_wire_capsule",
+      "speaker": "enclosed_speaker",
+      "evidence": "KICKPI accessory promotional image supplied by user",
+      "board_connection_verified": false
+    }
+  },
+  "display": {
+    "state": "720p_compatibility_previously_verified",
+    "transport": "HDMI",
+    "native_panel_pixels": [
+      1024,
+      600
+    ],
+    "verified_compatibility_output_pixels": [
+      1280,
+      720
+    ],
+    "verified_refresh_hz": 60,
+    "native_50250000_hz_mode_fixed": false,
+    "kms_production_verified": false
+  },
+  "media_dependencies": {
+    "gstreamer_target_version": null,
+    "mpp_encoder_factory": null,
+    "mpp_decoder_factory": null,
+    "rga_factory": null,
+    "aac_encoder_factory": null,
+    "qt_version": null,
+    "qml_gl_factory": null,
+    "rkmedia_sdk_source": null
+  },
+  "guards": {
+    "audio_tasks_require_verified_audio": true,
+    "camera_path_hint_is_not_identity": true,
+    "no_silent_software_video_fallback": true
+  },
+  "notes": [
+    "设备到齐不等于能力通过。未知项不能按示例值自动启用。",
+    "此文件仅定义资料采集字段，不能传给现有media_service.py运行。"
+  ]
+}

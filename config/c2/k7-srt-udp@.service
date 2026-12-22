@@ -1,0 +1,17 @@
+[Unit]
+Description=Private tailnet UDP ingress to lab SRT
+After=k7-tail.service
+RequiresMountsFor=/data/rk3576-c2
+[Service]
+ExecStart=/opt/rk3576/bin/srt_udp_proxy 100.102.65.50 10.16.48.202 %i
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=CAP_NET_RAW
+LimitNOFILE=48
+MemoryMax=32M
+[Install]
+WantedBy=multi-user.target

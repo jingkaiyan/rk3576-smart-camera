@@ -1,0 +1,26 @@
+#!/bin/bash
+# Exercise refusal paths with a disposable copy. Never change the running slot.
+set -eu
+src=$(realpath "$1")
+dir=$(mktemp -d)
+trap 'rm -f "$dir/probe" "$dir/out"; rmdir "$dir"' EXIT
+deny() {
+    local expected=$1; shift
+    if "$@" >"$dir/out" 2>&1; then echo "unexpected success";exit 1;fi
+    grep -F "BLOCKED $expected" "$dir/out"
+}
+bash "$src"
+deny 'only rootfs' bash "$src" boot
+deny 'slot operation' flock -n /run/k7-system-slot.lock bash "$src"
+deny 'camera FIT' flock -n /run/k7-camera-boot.lock bash "$src"
+sed 's@$(cat /data/boot/state)@booting@g' "$src" >"$dir/probe"
+deny 'unconfirmed' bash "$dir/probe"
+sed 's@$(cat /etc/k7-slot)@r@g' "$src" >"$dir/probe"
+deny 'root identity' bash "$dir/probe"
+sed 's@^id=.*@id=$(mounted /)@' "$src" >"$dir/probe"
+deny 'mounted target' bash "$dir/probe"
+sed 's@^case $(digest </dev/k7-boot) in@case unknown in@' "$src" >"$dir/probe"
+deny 'unrecognized boot' bash "$dir/probe"
+sed 's@^recovery=.*@recovery=corrupt@' "$src" >"$dir/probe"
+deny 'recovery FIT' bash "$dir/probe"
+echo PASS

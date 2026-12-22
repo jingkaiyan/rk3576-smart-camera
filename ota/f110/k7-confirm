@@ -1,0 +1,17 @@
+#!/bin/sh
+# Only the boot controller may confirm. Failed trials retain the F1.3 deadline.
+set -eu
+umask 077
+uptime_s(){ cut -d. -f1 /proc/uptime; }
+ctl=/usr/sbin/k7-bootctl
+while [ "$(uptime_s)" -lt 83 ];do
+    if "$ctl" confirm;then
+        echo "trial business confirmation succeeded"
+        "$ctl" status
+        exit 0
+    fi
+    echo "not confirmed, waiting for local services"
+    sleep 4
+done
+echo "trial not confirmed, leave reboot to k7-trial.timer"
+exit 1

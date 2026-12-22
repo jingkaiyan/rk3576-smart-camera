@@ -1,0 +1,39 @@
+#!/bin/sh
+# Apply only for a qualified K7 linear UHD60 service. Restore original values.
+set -eu
+state=/run/k7-uhd60-policy
+umask 077
+restore(){
+    [ -f "$state" ] || return 0
+    while read -r path value;do
+        if [ -w "$path" ]; then echo "$value" >"$path"; fi
+    done <"$state"
+    rm -f "$state"
+}
+apply(){
+    old=$(cat "$1")
+    printf '%s %s\n' "$1" "$old" >>"$state"
+    echo "$2" >"$1"
+}
+case "$1" in
+stop) restore;;
+start)
+    restore
+    trap restore EXIT
+    grep -qw 1560000000 /sys/class/devfreq/dmc/available_frequencies
+    apply /sys/class/devfreq/dmc/min_freq 1560000000
+    for p in 0 4;do
+        apply /sys/devices/system/cpu/cpufreq/policy$p/scaling_governor performance
+    done
+    for irq in $(awk '/rkisp_hw|rkvenc-co/ {sub(":","",$1);print $1}' /proc/interrupts); do
+        case "$(grep -E "^[ ]*$irq:" /proc/interrupts)" in
+            *27a00000.rkvenc*) cpus=1-3;;
+            *27a10000.rkvenc*) cpus=2-3;;
+            *"355 Level"*rkisp_hw*|*"354 Level"*rkisp_hw*) cpus=4-7;;
+            *) continue;;
+        esac
+        apply "/proc/irq/$irq/smp_affinity_list" "$cpus"
+    done
+    trap - EXIT;;
+*) exit 2;;
+esac

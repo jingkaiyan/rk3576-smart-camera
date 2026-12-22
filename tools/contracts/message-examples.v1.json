@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "kind": "wire_neutral_contract_examples_not_protocol_implementation",
+  "request": {
+    "schema_version": 1,
+    "caller_instance_id": "controller-sim-instance-01",
+    "request_id": "request-0001",
+    "ttl_ms": 5000,
+    "command_type": "StartPublish",
+    "arguments": {
+      "source_role": "camera.primary",
+      "protocol": "srt",
+      "destination_secret_ref": "test.srt.destination",
+      "audio_required": true
+    }
+  },
+  "accepted": {
+    "runtime_epoch": "runtime-example-01",
+    "request_id": "request-0001",
+    "task_id": "task-example-01",
+    "state": "Accepted",
+    "event_sequence": 1
+  },
+  "rejection_if_audio_unverified": {
+    "runtime_epoch": "runtime-example-01",
+    "request_id": "request-0001",
+    "state": "Rejected",
+    "error": "CapabilityUnverified",
+    "stage": "audio_preflight",
+    "task_id": null
+  },
+  "started_after_real_progress": {
+    "runtime_epoch": "runtime-example-01",
+    "task_id": "task-example-01",
+    "state": "Running",
+    "generation": 1,
+    "event_sequence": 3,
+    "evidence": [
+      "valid_encoded_video",
+      "valid_audio_track",
+      "transport_connected"
+    ],
+    "remote_presented": "unknown"
+  },
+  "warning": "这些是相互区分的结果示例，不是同一运行会话的实测日志。"
+}

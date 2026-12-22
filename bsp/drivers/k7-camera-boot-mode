@@ -1,0 +1,46 @@
+#!/bin/sh
+# Select one of two prequalified FIT images on the running K7 SD.
+set -eu
+fail() { echo "$*" >&2; exit 1; }
+case "${1:-}" in check|apply) ;; *) fail "expected check or apply";; esac
+case "${2:-}" in linear|hdr2) ;; *) fail "unsupported mode";; esac
+exec 9>/run/k7-camera-boot.lock
+flock -n 9 || fail "another switch is running"
+boot=/dev/mmcblk1p3
+dir=/opt/rk3576/hdr2-boot-staging-v1
+linear=d68d2307b9243d4b2b8ffa4e5aeedb452f84ece58198446944bdccfb48d7ae1d
+hdr2=35f71fae51c982d065730a5b31f1e375492aaa400be9083cae8ee27c78a2fbf2
+hash() { sha256sum "$1" | cut -d" " -f1; }
+test "$(readlink -f /dev/disk/by-partlabel/boot)" = "$boot" || fail "unexpected boot partition"
+test "$(cat /sys/block/mmcblk1/device/type)" = SD || fail "not SD"
+test "$(cat /sys/class/block/mmcblk1p3/size)" = 131072 || fail "boot size changed"
+rootdev=$(awk '$5=="/"{print $3;exit}' /proc/self/mountinfo)
+test "$rootdev" = "$(cat /sys/class/block/mmcblk1p6/dev)" || fail "unexpected root filesystem"
+if awk -v d="$(cat /sys/class/block/mmcblk1p3/dev)" '$3==d{found=1} END{exit !found}' /proc/self/mountinfo; then fail "boot mounted"; fi
+for name in original hdr2; do
+    file=$dir/boot-$name.img
+    test "$(wc -c < "$file")" -eq 67108864 || fail "incorrect FIT size"
+    expected=$linear
+    [ "$name" != hdr2 ] || expected=$hdr2
+    test "$(hash "$file")" = "$expected" || fail "FIT checksum mismatch: $name"
+done
+current=$(hash "$boot")
+case "$current" in
+    "$linear") old=original;;
+    "$hdr2") old=hdr2;;
+    *) fail "unrecognized boot image";;
+esac
+target=original
+expected=$linear
+if [ "$2" = hdr2 ]; then target=hdr2; expected=$hdr2; fi
+echo "current=$old requested=$target"
+[ "$1" = apply ] || exit 0
+[ "$current" != "$expected" ] || fail "already selected"
+write_verify() {
+    dd if="$dir/boot-$1.img" of="$boot" bs=1M conv=fsync && sync && test "$(hash "$boot")" = "$2"
+}
+if ! write_verify "$target" "$expected"; then
+    write_verify "$old" "$current" || fail "restore failed: keep power on and recover boot partition"
+    fail "write failed: previous FIT restored"
+fi
+systemctl reboot --no-block

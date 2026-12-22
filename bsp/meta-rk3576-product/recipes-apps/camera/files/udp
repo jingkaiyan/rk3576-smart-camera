@@ -1,0 +1,18 @@
+[Unit]
+Description=Private tailnet UDP ingress to lab SRT
+After=k7-tail.service
+ConditionFileNotEmpty=/data/k7-fhd/tail/state
+StartLimitIntervalSec=0
+[Service]
+ExecStart=/opt/rk3576/bin/k7-private-udp %i
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=CAP_NET_RAW
+LimitNOFILE=48
+MemoryMax=32M
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,55 @@
+#!/bin/sh
+# Switch the two qualified camera FITs on the identified system SD.
+set -eu
+fail() { echo "$*" >&2; exit 1; }
+case "${1:-}" in check|apply) ;; *) fail "expected check or apply";; esac
+case "${2:-}" in linear|hdr2) ;; *) fail "unsupported camera mode";; esac
+exec 9>/run/k7-camera-boot.lock
+flock -n 9 || fail "another switch is running"
+disk=$(readlink -f /dev/k7-system)
+boot=$(readlink -f /dev/k7-boot)
+dir=/data/boot/images
+linear=e7c051631a8091be92debc90dff1d3adc69ad56f1c2e7a979ef3a7a3dcd65717
+hdr2=7066a7ebd0ecc817ff403801df77afca551123a1ebfd917d84957b2a6010dff0
+hash() { sha256sum "$1" | cut -d" " -f1; }
+dev_id() { cat "/sys/class/block/$(basename "$(readlink -f "$1")")/dev"; }
+[ "$(cat "/sys/block/${disk##*/}/device/type")" = SD ] || fail "system is not on SD"
+[ "$(cat "/sys/class/block/${boot##*/}/size")" = 131072 ] || fail "boot size changed"
+rootdev=$(awk '$5=="/"{print $3;exit}' /proc/self/mountinfo)
+case "$rootdev" in
+    "$(dev_id /dev/k7-root-a)"|"$(dev_id /dev/k7-root-b)") ;;
+    *) fail "expected a native system slot";;
+esac
+storage=$(awk '$5=="/data"{print $3;exit}' /proc/self/mountinfo)
+[ "$storage" = "$(dev_id /dev/k7-data)" ] || fail "unexpected data partition"
+if awk -v d="$(dev_id "$boot")" '$3==d{found=1} END{exit !found}' /proc/self/mountinfo; then
+    fail "boot partition is mounted"
+fi
+for name in original hdr2; do
+    file=$dir/boot-$name.img
+    [ "$(wc -c <"$file")" -eq 67108864 ] || fail "incorrect FIT size"
+    expected=$linear
+    [ "$name" != hdr2 ] || expected=$hdr2
+    [ "$(hash "$file")" = "$expected" ] || fail "FIT checksum mismatch"
+done
+current=$(hash "$boot")
+case "$current" in
+    "$linear") old=original;;
+    "$hdr2") old=hdr2;;
+    *) fail "unrecognized boot image";;
+esac
+target=original
+expected=$linear
+if [ "$2" = hdr2 ]; then target=hdr2; expected=$hdr2; fi
+echo "current=$old requested=$target"
+[ "$1" = apply ] || exit 0
+[ "$current" != "$expected" ] || fail "already selected"
+write_verify() {
+    dd if="$dir/boot-$1.img" of="$boot" bs=1M && sync &&
+        [ "$(hash "$boot")" = "$2" ]
+}
+if ! write_verify "$target" "$expected"; then
+    write_verify "$old" "$current" || fail "previous boot image could not be restored"
+    fail "write failed; previous image restored"
+fi
+systemctl reboot --no-block

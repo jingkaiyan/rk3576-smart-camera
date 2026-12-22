@@ -1,0 +1,50 @@
+{
+  "board": "KICKPI K7",
+  "pcb_revision": "V1.2",
+  "pcb_revision_evidence": "user confirmed",
+  "sensor": "Sony IMX415-AAQR-C",
+  "module_connector": "40-pin 0.5mm lower-contact, per supplied module drawing",
+  "module_supply_pins": {
+    "28": "5V",
+    "29": "5V",
+    "30": "5V"
+  },
+  "data_lanes": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "selected_csi_port": 3,
+  "actual_i2c_address": "0x1a",
+  "actual_input_clock_hz": 24000000,
+  "clock_source": "RK3576 CRU board MCLK output",
+  "reset_gpio_and_polarity": "GPIO4_C5 active low, per running DTB",
+  "pwdn_function_and_polarity": null,
+  "module_power_and_reset_schematic": null,
+  "module_and_lens_iq_identifiers": null,
+  "hardware_condition": "User confirmed electrical inspection resolved on 2026-10-20; not independently measured",
+  "deployment_status": "New U-Boot, trimmed kernel and Buildroot base booted from SD; reboot and basic driver enumeration verified. Original eMMC system retained. Multimedia runtime not integrated.",
+  "sdk": {
+    "release": "rk3576-linux-2026091008",
+    "commit": "f064002390a73b03c58c8afb3c1711dae2e72d64",
+    "kernel": "kernel-6.1",
+    "toolchain": "gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu"
+  },
+  "i2c_device": "8-001a",
+  "clock_evidence": "Running DTB and camera bring-up; not an oscilloscope measurement",
+  "bsp_candidate": {
+    "kernelrelease": "6.1.75-k7-trim1",
+    "uboot_profile": "kickpi-k7_defconfig",
+    "rootfs_profile": "Buildroot 2024.02 console-driver-base",
+    "verification": "build/bsp-sdk/artifacts/sdcard/board-boot-verification.json",
+    "board_boot_verified": true,
+    "flashed": true,
+    "deployment_medium": "SD only; no eMMC flashing",
+    "validation_scope": "boot, rootfs, wired network, systemd, power interfaces and driver enumeration; no streaming/inference performance test",
+    "emmc_flashed": false
+  },
+  "isp_readback_configuration": "bsp/drivers/45-rk3576-isp-readback.conf",
+  "active_bsp_address": "192.168.0.232",
+  "active_root_device": "/dev/mmcblk1p6 (SD)"
+}

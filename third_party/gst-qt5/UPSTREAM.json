@@ -1,0 +1,87 @@
+{
+  "repository": "https://github.com/GStreamer/gstreamer",
+  "tag": "1.24.2",
+  "path": "subprojects/gst-plugins-good/ext/qt",
+  "files": [
+    {
+      "name": "gstplugin.cc",
+      "sha256": "002500cce2f34444c9655303ea23f7c731de30d80007d6f4812539b9017e8422"
+    },
+    {
+      "name": "gstqsgmaterial.cc",
+      "sha256": "e8df87174f9ad840256fd7151ff9752670ae36b501556cbf9bd95c008c9a9dfd"
+    },
+    {
+      "name": "gstqsgmaterial.h",
+      "sha256": "d8e9e7900bfc93d3fa6d49f4e22bed451a07e4023c4079376cb58597df2dc38b"
+    },
+    {
+      "name": "gstqtelement.cc",
+      "sha256": "f0740e8cadef276f457fe7f5d5ee9148643da7322c253815a0a2af9ef9812c4e"
+    },
+    {
+      "name": "gstqtelements.h",
+      "sha256": "a46d5ad4e5381252894dd2375eece2f97470ec322ecc8ca18e41b3942aeba4ef"
+    },
+    {
+      "name": "gstqtgl.h",
+      "sha256": "f22ebd6d31365f6ce4071031bd6987ae56fe6cf37520eb4679f8ad723ffc5a76"
+    },
+    {
+      "name": "gstqtglutility.cc",
+      "sha256": "104c75dab6dadd0d2f3d6dbca472b71fba296b2031eda1e23a9f0e7fccb128de"
+    },
+    {
+      "name": "gstqtglutility.h",
+      "sha256": "a7ed3a4097e43d00517a7650d288de8d98587c84324dddb1a4080162ef1f4d72"
+    },
+    {
+      "name": "gstqtoverlay.cc",
+      "sha256": "e658138a85f22a951511890d2229817f4380c2f91b4a9e0c544f364fdc49ebe3"
+    },
+    {
+      "name": "gstqtoverlay.h",
+      "sha256": "1a2960008070a722d4154d71c73a5c08409dadc316c98aa286d316e2cb856f9f"
+    },
+    {
+      "name": "gstqtsink.cc",
+      "sha256": "1b4980bcd3f9437b187bccdababaaff659e0e51fb3714e15710732ef72068bcc"
+    },
+    {
+      "name": "gstqtsink.h",
+      "sha256": "bae371849e9f62e88285d5cf073f90f7fc517c0a347e118998c47869dcb4061d"
+    },
+    {
+      "name": "gstqtsrc.cc",
+      "sha256": "38f93c52cb39a6a6e34e5797e04113a04b5c4b917e78916ead790df42ffa162d"
+    },
+    {
+      "name": "gstqtsrc.h",
+      "sha256": "cd5cbe0f1668221e8f426129442df1d4246d790d358d85c0ffacf353f08c64e0"
+    },
+    {
+      "name": "qtglrenderer.cc",
+      "sha256": "5b1cf1d5924eec7ea36aa534fe41d10479375bbae8b58b84c682502f83c8b62b"
+    },
+    {
+      "name": "qtglrenderer.h",
+      "sha256": "5ae7137774363068b19c069921ad31999cad194c99c90746a6fc9f865c1af4fa"
+    },
+    {
+      "name": "qtitem.cc",
+      "sha256": "5410c2d3f651e31d44f86269cde6b2800b98ceb2edcc37bc25381ea7a3708533"
+    },
+    {
+      "name": "qtitem.h",
+      "sha256": "5abb3bd6bd03177872361d85c8c181e9ef7e24fa68a63b3733c488509a1adcca"
+    },
+    {
+      "name": "qtwindow.cc",
+      "sha256": "1a3a6a06c30ad1973c232f40b3009e3c33fa46d2f1833edac9698b6143935e31"
+    },
+    {
+      "name": "qtwindow.h",
+      "sha256": "90feeb37c1de5fe4015edec37aa2657d08a94295213add90ccb27f9c1aa88a62"
+    }
+  ]
+}

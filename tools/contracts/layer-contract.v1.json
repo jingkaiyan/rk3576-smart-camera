@@ -1,0 +1,432 @@
+{
+  "schema_version": 1,
+  "kind": "architecture_design_contract_not_runtime_config",
+  "date": "2026-10-22",
+  "baseline": "docs/RK3576机器人视觉语音与双向流媒体子系统整体方案_V7.md",
+  "production_media": "GStreamer C/C++ API",
+  "ui": "Qt Quick",
+  "ffmpeg_role": "analysis/reference/interoperability",
+  "layers": {
+    "L0": "physical",
+    "L1": "Linux BSP/driver",
+    "L2": "platform adapters",
+    "L3": "engines",
+    "L4": "application",
+    "L5": "interaction adapters",
+    "D0": "framework-neutral contracts",
+    "ROOT": "composition exception"
+  },
+  "modules": [
+    {
+      "id": "contracts",
+      "layer": "D0",
+      "purpose": "普通ID/时间域/布局/端口与错误契约",
+      "dependencies": [],
+      "external": [],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "platform_native",
+      "layer": "L2",
+      "purpose": "V4L2/ALSA/MPP/RGA/RKNN/DRM能力与硬件边界",
+      "dependencies": [
+        "contracts"
+      ],
+      "external": [
+        "Linux UAPI",
+        "vendor matched libraries"
+      ],
+      "implementation_state": "partial_native_camera_diagnostic"
+    },
+    {
+      "id": "media_runtime",
+      "layer": "L3",
+      "purpose": "唯一GStreamer媒体图与硬件源owner",
+      "dependencies": [
+        "contracts",
+        "platform_native"
+      ],
+      "external": [
+        "GStreamer"
+      ],
+      "implementation_state": "partial_cpp_host_simulation_and_recording_dynamic_preview_not_production"
+    },
+    {
+      "id": "display_bridge",
+      "layer": "L3",
+      "purpose": "渲染endpoint与硬件buffer/GL生命周期",
+      "dependencies": [
+        "contracts",
+        "platform_native"
+      ],
+      "external": [
+        "GstGL",
+        "EGL/DRM"
+      ],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "vision_engine",
+      "layer": "L3",
+      "purpose": "视觉预处理/推理/结果时效",
+      "dependencies": [
+        "contracts",
+        "platform_native"
+      ],
+      "external": [
+        "RKNN"
+      ],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "playback_arbiter",
+      "layer": "L3",
+      "purpose": "物理播放的策略/话权与样本位置",
+      "dependencies": [
+        "contracts",
+        "platform_native"
+      ],
+      "external": [
+        "ALSA via media/backend boundary"
+      ],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "recording_engine",
+      "layer": "L3",
+      "purpose": "录制分段/partial/完成/索引",
+      "dependencies": [
+        "contracts"
+      ],
+      "external": [
+        "GStreamer",
+        "SQLite"
+      ],
+      "implementation_state": "partial_host_h264_aac_mp4_with_commit_not_board_or_segmented"
+    },
+    {
+      "id": "snapshot_engine",
+      "layer": "L3",
+      "purpose": "短lease转独立JPEG与受限缓存",
+      "dependencies": [
+        "contracts",
+        "platform_native"
+      ],
+      "external": [
+        "OpenCV"
+      ],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "application",
+      "layer": "L4",
+      "purpose": "任务/配置/准入/恢复唯一状态owner",
+      "dependencies": [
+        "contracts"
+      ],
+      "external": [],
+      "implementation_state": "partial_cpp_host_single_session_control_not_full_application"
+    },
+    {
+      "id": "qt_adapter",
+      "layer": "L5",
+      "purpose": "Qt视图与控制DTO；endpoint适配不拼媒体图",
+      "dependencies": [
+        "contracts",
+        "application"
+      ],
+      "external": [
+        "Qt Quick"
+      ],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "dds_adapter",
+      "layer": "L5",
+      "purpose": "认证上下文/IDL/DTO/QoS转换",
+      "dependencies": [
+        "contracts",
+        "application"
+      ],
+      "external": [
+        "Fast DDS"
+      ],
+      "implementation_state": "design_only"
+    },
+    {
+      "id": "web_adapter",
+      "layer": "L5",
+      "purpose": "Boa/CGI进程间受限命令/JPEG入口",
+      "dependencies": [
+        "contracts",
+        "application"
+      ],
+      "external": [
+        "Unix IPC",
+        "Boa/CGI"
+      ],
+      "implementation_state": "partial_local_unix_control_adapter_not_http_or_cgi"
+    },
+    {
+      "id": "composition_root",
+      "layer": "ROOT",
+      "purpose": "依赖装配与端口注入；无日常业务",
+      "dependencies": [
+        "contracts",
+        "platform_native",
+        "media_runtime",
+        "display_bridge",
+        "vision_engine",
+        "playback_arbiter",
+        "recording_engine",
+        "snapshot_engine",
+        "application",
+        "qt_adapter",
+        "dds_adapter",
+        "web_adapter"
+      ],
+      "external": [
+        "selected frameworks"
+      ],
+      "implementation_state": "design_only"
+    }
+  ],
+  "processes": [
+    {
+      "id": "P0",
+      "name": "rkrobot-terminal",
+      "status": "planned",
+      "members": [
+        "contracts",
+        "platform_native",
+        "media_runtime",
+        "display_bridge",
+        "vision_engine",
+        "playback_arbiter",
+        "recording_engine",
+        "snapshot_engine",
+        "application",
+        "qt_adapter",
+        "dds_adapter",
+        "composition_root"
+      ],
+      "raw_buffer_sharing": "in_process_only_initially"
+    },
+    {
+      "id": "P1_P2",
+      "name": "Boa_and_CGI",
+      "status": "planned",
+      "members": [
+        "web_adapter"
+      ],
+      "raw_buffer_sharing": "forbidden"
+    }
+  ],
+  "owners": [
+    {
+      "resource": "camera_source_0",
+      "owner": "media_runtime",
+      "max_owners": 1
+    },
+    {
+      "resource": "audio_capture_0",
+      "owner": "media_runtime",
+      "max_owners": 1
+    },
+    {
+      "resource": "audio_playback_sink_0",
+      "owner": "media_runtime",
+      "policy_owner": "playback_arbiter",
+      "max_owners": 1
+    },
+    {
+      "resource": "effective_configuration",
+      "owner": "application",
+      "max_owners": 1
+    },
+    {
+      "resource": "task_state",
+      "owner": "application",
+      "max_owners": 1
+    },
+    {
+      "resource": "jpeg_cache",
+      "owner": "snapshot_engine",
+      "max_owners": 1
+    },
+    {
+      "resource": "artifact_state",
+      "owner": "recording_engine",
+      "max_owners": 1
+    }
+  ],
+  "queues": [
+    {
+      "id": "preview_latest",
+      "payload": "frame_lease",
+      "max_items": 1,
+      "overflow": "drop_oldest_pending",
+      "must_wait_hardware_completion": true
+    },
+    {
+      "id": "vision_latest",
+      "payload": "frame_lease",
+      "max_items": 1,
+      "overflow": "drop_oldest_pending",
+      "must_wait_hardware_completion": true
+    },
+    {
+      "id": "encoder_submit",
+      "payload": "frame_lease",
+      "max_items": 4,
+      "overflow": "drop_before_encode_or_reject",
+      "hardware_inflight_budget_separate": true
+    },
+    {
+      "id": "publish_packets",
+      "payload": "encoded_packet",
+      "max_bytes": 2097152,
+      "max_age_ms": 500,
+      "overflow": "reconnect_at_keyframe_or_close",
+      "holds_raw_frame": false
+    },
+    {
+      "id": "record_packets",
+      "payload": "encoded_packet",
+      "max_bytes": 8388608,
+      "max_age_ms": 2000,
+      "overflow": "fail_branch_and_finalize_or_partial",
+      "holds_raw_frame": false
+    },
+    {
+      "id": "image_jobs",
+      "payload": "frame_lease",
+      "max_items": 1,
+      "overflow": "coalesce_preview_or_busy_snapshot"
+    },
+    {
+      "id": "jpeg_cache",
+      "payload": "jpeg_bytes",
+      "max_bytes": 4194304,
+      "overflow": "replace_latest",
+      "holds_raw_frame": false
+    },
+    {
+      "id": "playback_pcm",
+      "payload": "pcm_block",
+      "max_age_ms": 300,
+      "overflow": "generation_cancel_or_reject"
+    },
+    {
+      "id": "command_queue",
+      "payload": "command_dto",
+      "max_items": 64,
+      "overflow": "reject_busy"
+    }
+  ],
+  "limits_state": "design_candidates_unmeasured",
+  "coverage": {
+    "R01": [
+      "platform_native",
+      "media_runtime"
+    ],
+    "R02": [
+      "platform_native",
+      "media_runtime",
+      "playback_arbiter"
+    ],
+    "R03": [
+      "contracts",
+      "media_runtime",
+      "application"
+    ],
+    "R04": [
+      "media_runtime"
+    ],
+    "R05": [
+      "media_runtime",
+      "application"
+    ],
+    "R06": [
+      "media_runtime",
+      "application"
+    ],
+    "R07": [
+      "media_runtime",
+      "platform_native"
+    ],
+    "R08": [
+      "platform_native",
+      "snapshot_engine"
+    ],
+    "R09": [
+      "snapshot_engine",
+      "platform_native"
+    ],
+    "R10": [
+      "web_adapter",
+      "snapshot_engine",
+      "application"
+    ],
+    "R11": [
+      "qt_adapter",
+      "application",
+      "display_bridge"
+    ],
+    "R12": [
+      "vision_engine",
+      "dds_adapter",
+      "application"
+    ]
+  },
+  "ipc": {
+    "control": "bounded DTO over Unix socket",
+    "peer_identity": "SO_PEERCRED plus independent web user authentication",
+    "raw_fd_over_dds_or_http": false,
+    "web_payloads": [
+      "command_dto",
+      "status_dto",
+      "jpeg_bytes",
+      "ready_artifact_bytes"
+    ],
+    "host_implementation_evidence": {
+      "protocol": "docs/本机控制协议_V1.md",
+      "source": "rk3576_main.cpp",
+      "transport": "AF_UNIX SOCK_STREAM",
+      "scope": "same_UID_host_simulation_only",
+      "queue_capacity_default": 64,
+      "max_connections": 8,
+      "runtime_hardware_verified": false,
+      "web_dds_verified": false
+    }
+  },
+  "known_constraints": {
+    "physical_cameras": 1,
+    "audio_inventory": "unverified",
+    "rkmedia_port": "unverified",
+    "target_plugin_matrix": "unverified",
+    "board_deployment_authorized_by_this_design": false
+  },
+  "runtime_behavior_verified": false,
+  "deployment_constraints": {
+    "external_mcu": false,
+    "mcu_firmware_in_scope": false,
+    "rpmsg_openamp_remoteproc_in_scope": false,
+    "amp_cpu_partitioning_in_scope": false,
+    "application_cpu_scheduler": "Linux",
+    "hard_realtime_claim": false,
+    "cpu_hotplug_required": false,
+    "default_static_cpu_pinning": false,
+    "additional_design": "docs/Linux多核异构与网络通信设计_V1.md",
+    "policy_state": "design_not_runtime_configuration"
+  },
+  "host_recording_evidence": {
+    "source": "media_recorder.cpp",
+    "guide": "docs/第四阶段开发说明.md",
+    "profile_plugins": 8,
+    "hardware_encoding_verified": false,
+    "real_av_sync_verified": false,
+    "network_media_verified": false,
+    "raw_hardware_buffer_sharing_verified": false
+  }
+}

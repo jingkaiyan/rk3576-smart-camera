@@ -1,0 +1,26 @@
+[Unit]
+ConditionFileNotEmpty=/data/k7-fhd/creds/p2p.key
+Description=Isolated K7 SRT direct distribution
+After=rk3576-srt-control.service
+RequiresMountsFor=/data/device
+StartLimitIntervalSec=0
+[Service]
+BindReadOnlyPaths=/data/k7-fhd/creds:/data/device
+EnvironmentFile=/etc/k7-media.env
+ExecStart=/opt/rk3576/bin/srt_direct 2
+Restart=always
+RestartSec=500ms
+CPUQuota=100%
+CPUAffinity=0 1 2 3
+MemoryMax=192M
+TasksMax=160
+LimitCORE=0
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/run/rk3576-srt
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+[Install]
+WantedBy=multi-user.target

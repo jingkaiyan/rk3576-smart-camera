@@ -1,0 +1,25 @@
+# Source from bash after extracting the SDK into a writable directory.
+k7_env() {
+    local root loader f
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || return 1
+    [[ "$root" != *" "* ]] || { echo "Use a path without spaces"; return 1; }
+    loader="$root/uninative/lib/ld-linux-x86-64.so.2"
+    if [[ ! -e "$root/.location-v2" || $(cat "$root/.location-v2") != "$root" ]]; then
+        while IFS= read -r -d '' f; do
+            if readelf -l "$f" 2>/dev/null | grep -q 'Requesting program interpreter: .*ld-linux-x86-64'; then
+                "$loader" --library-path "$root/uninative/lib:$root/uninative/usr/lib" "$root/uninative/usr/bin/patchelf-uninative" --set-interpreter "$loader" --force-rpath --set-rpath "$root/native/usr/lib:$root/uninative/lib:$root/uninative/usr/lib" "$f" || return 1
+            fi
+        done < <(find "$root/native/usr" -type f -perm /111 -print0)
+        printf '%s\n' "$root" > "$root/.location-v2" || return 1
+    fi
+    export PATH="$root/native/usr/bin/aarch64-poky-linux:$root/native/usr/bin:$PATH"
+    export SDKTARGETSYSROOT="$root/target"
+    export CC="aarch64-poky-linux-gcc --sysroot=$root/target"
+    export CXX="aarch64-poky-linux-g++ --sysroot=$root/target"
+    export AR=aarch64-poky-linux-gcc-ar
+    export MEDIA="$root/media"
+    export CFLAGS="-O2 -mcpu=cortex-a72.cortex-a53+crc"
+    export CXXFLAGS="$CFLAGS"
+}
+k7_env
+

@@ -1,0 +1,41 @@
+#!/bin/bash
+set -eu
+umask 077
+cd /data/k7-fhd/ota
+source /usr/sbin/k7-app-transaction
+version=$(cat /etc/k7-version)
+exec 8>/run/k7-app-api.lock
+for i in {1..55};do
+ flock 8
+ busy=0
+ if [[ -s state ]];then
+   read -r phase next size sha reason boot <state
+   case "$phase" in
+    downloading|installing|rebooting)
+     if [[ $boot != "$(cat /proc/sys/kernel/random/boot_id)" ]];then
+       busy=1
+       reconcile
+     fi;;
+   esac
+ fi
+ flock -u 8
+ ((busy)) || break
+ sleep 2
+done
+(( !busy )) || exit 1
+rc=0
+for f in report-*;do
+ [[ -f $f && $f =~ ^report-[a-f0-9]{64}$ ]] || continue
+ read -r event <"$f"
+ for n in 1 2 3;do
+   if k7-release report "${f#report-}" "$event";then
+     flock 8
+     if [[ $(cat "$f") == "$event" ]];then rm -f "$f";sync;fi
+     flock -u 8
+     break
+   fi
+   sleep 5
+ done
+ [[ ! -f $f ]] || rc=1
+done
+exit "$rc"

@@ -1,0 +1,72 @@
+Subject: [PATCH] rkaiq server: notify readiness after stream-event subscription
+
+--- a/rkaiq_3A_server/rkaiq_3A_server.cpp
++++ b/rkaiq_3A_server/rkaiq_3A_server.cpp
+@@ -8,6 +8,10 @@
+ #include <errno.h>
+ #include <sys/ioctl.h>
+ #include <pthread.h>
++#include <atomic>
++#include <stddef.h>
++#include <sys/socket.h>
++#include <sys/un.h>
+ 
+ #include <linux/videodev2.h>
+ #include "uAPI2/rk_aiq_user_api2_sysctl.h"
+@@ -58,6 +62,40 @@
+     ERR("%s error %d, %s\n", s, errno, strerror(errno));
+     exit(EXIT_FAILURE);
+ }
++
++static unsigned expected_engines = 0;
++static std::atomic<unsigned> ready_engines{0};
++
++// Type=notify must wait for event subscriptions, not merely process creation.
++static void announce_engine_ready()
++{
++    if (++ready_engines != expected_engines)
++        return;
++    const char* path = getenv("NOTIFY_SOCKET");
++    if (!path)
++        return; // Standalone execution has no service manager.
++    struct sockaddr_un address{};
++    address.sun_family = AF_UNIX;
++    const size_t length = strlen(path);
++    if (!length || length >= sizeof(address.sun_path))
++        errno_exit("Invalid NOTIFY_SOCKET");
++    memcpy(address.sun_path, path, length + 1);
++    const bool abstract_socket = address.sun_path[0] == '@';
++    if (abstract_socket)
++        address.sun_path[0] = '\0';
++    const int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++        errno_exit("Readiness socket");
++    const char message[] = "READY=1\nSTATUS=Camera engines prepared and stream events subscribed";
++    const auto sent = sendto(fd, message, sizeof(message) - 1, MSG_NOSIGNAL,
++                             reinterpret_cast<const sockaddr*>(&address),
++                             offsetof(sockaddr_un, sun_path) + length + (abstract_socket ? 0 : 1));
++    close(fd);
++    if (sent < 0 || static_cast<size_t>(sent) != sizeof(message) - 1)
++        errno_exit("Readiness notification");
++    DBG("all %u camera engines ready\n", expected_engines);
++}
++
+ 
+ static int xioctl(int fh, int request, void *arg)
+ {
+@@ -305,6 +343,7 @@
+ 
+     init_engine(media_info);
+     subscrible_stream_event(media_info, isp_fd, true);
++    announce_engine_ready();
+ 
+     for (;;) {
+         DBG("%s: wait stream start event...\n", media_info->mdev_path);
+@@ -354,6 +393,7 @@
+         threads++;
+     }
+ 
++    expected_engines = threads;
+     if (threads > 1)
+         has_mul_cam = 1;
+ 

@@ -1,0 +1,12 @@
+[Unit]
+Description=Start the selected RK3576 camera profile
+After=local-fs.target network.target
+ConditionPathIsMountPoint=/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rk3576-camera-profile start
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

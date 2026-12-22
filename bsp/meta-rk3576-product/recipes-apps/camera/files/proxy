@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+b=/opt/rk3576/bin
+ip=$("$b/tailscale" --socket=/run/k7-c2.sock ip -4)
+case "$ip" in 100.*) exec "$b/srt_udp_proxy" "$ip" 10.16.48.202 "$1";; *) exit 1;; esac

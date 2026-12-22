@@ -1,0 +1,17 @@
+{
+  "model": "YOLO26n one-to-one",
+  "target": "rk3576",
+  "input_size": 384,
+  "toolkit": "2.3.2",
+  "precision": "INT8/FP16 mixed",
+  "sha256": "3525f24d604684a27ad8b61522de59daa56569cb2588b38637c5d2967c700916",
+  "source_weight_sha256": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+  "calibration_dataset": "COCO128",
+  "calibration_images": 105,
+  "export_script": "tools/compare_yolo_sizes.py",
+  "board_4k60_preview_split_infer_fps": 59.93,
+  "board_capture_gaps": 0,
+  "board_inferences": 3494,
+  "release_scope": "60-second on-device performance run with local preview",
+  "full_dataset_accuracy_validated": false
+}

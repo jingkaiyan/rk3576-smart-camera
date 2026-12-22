@@ -1,0 +1,13 @@
+[Unit]
+Description=RK3576 camera preview using DRM hardware planes
+After=systemd-user-sessions.service
+
+[Service]
+Type=exec
+WorkingDirectory=/home/kickpi/RK3576项目
+ExecStart=/usr/bin/python3 /home/kickpi/RK3576项目/tools/drm_display_session.py
+ExecStopPost=/usr/bin/systemctl start display-manager.service
+KillMode=mixed
+TimeoutStopSec=75
+Restart=no
+SuccessExitStatus=143

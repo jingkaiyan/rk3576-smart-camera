@@ -1,0 +1,13 @@
+[Unit]
+Description=Private K7 tailnet
+After=network.target systemd-networkd.service
+RequiresMountsFor=/data/rk3576-c2
+[Service]
+ExecStartPre=-/bin/sh /data/rk3576-c2/k7-control-route.sh
+Environment=SSL_CERT_FILE=/data/rk3576-c2/ca-certificates.crt
+ExecStart=/data/rk3576-c2/tailscaled --statedir=/data/rk3576-c2 --state=/data/rk3576-c2/state --socket=/run/k7-c2.sock --tun=k7tail0 --port=0
+Restart=on-failure
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=multi-user.target

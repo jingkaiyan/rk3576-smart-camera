@@ -1,0 +1,59 @@
+Subject: [PATCH] rkaiq ISP39: release CAC DMA mesh before destroying devices
+
+Converter teardown freed its LUT manager without release_mem, leaking one
+exported mesh FD and mapping on every engine recreation. Release the mesh
+while the ISP subdevice and memory mutex used by the callback are alive.
+
+--- a/rkaiq/hwi_c/aiq_ispParamsCvt.c
++++ b/rkaiq/hwi_c/aiq_ispParamsCvt.c
+@@ -16,6 +16,7 @@
+  */
+ 
+ #include "hwi_c/aiq_ispParamsCvt.h"
++#include "common/rk_aiq_types_priv_c.h"
+ 
+ #include "c_base/aiq_base.h"
+ #if defined(ISP_HW_V39)
+@@ -344,7 +345,14 @@
+         pCvt->mCacInfo.current_lut_[i] = NULL;
+     }
+     pCvt->mCacInfo.current_lut_size = 0;
+-    aiq_free(pCvt->mCacInfo.lut_manger_);
++    LutBufferManager* manager = pCvt->mCacInfo.lut_manger_;
++    if (manager && manager->mem_ctx_) {
++        // Freeing the wrapper alone leaves the exported mesh FD and mmap alive.
++        manager->mem_ops_->release_mem(0, manager->mem_ctx_);
++        if (pCvt->mCacInfo.is_multi_isp)
++            manager->mem_ops_->release_mem(1, manager->mem_ctx_);
++    }
++    aiq_free(manager);
+     pCvt->mCacInfo.lut_manger_ = NULL;
+ #endif
+ }
+--- a/rkaiq/hwi_c/aiq_CamHwBase.c
++++ b/rkaiq/hwi_c/aiq_CamHwBase.c
+@@ -1876,6 +1876,12 @@
+         aiq_free(pCamHw->mLensDev);
+         pCamHw->mLensDev = NULL;
+     }
++    // Mesh release calls back through the ISP subdevice and memory mutex.
++    if (pCamHw->_mIspParamsCvt) {
++        AiqIspParamsCvt_deinit(pCamHw->_mIspParamsCvt);
++        aiq_free(pCamHw->_mIspParamsCvt);
++        pCamHw->_mIspParamsCvt = NULL;
++    }
+     if (pCamHw->mIspParamsDev) {
+         AiqV4l2Device_deinit(pCamHw->mIspParamsDev);
+         aiq_free(pCamHw->mIspParamsDev);
+@@ -1895,11 +1901,6 @@
+         AiqV4l2SubDevice_deinit(pCamHw->mVicapItfDev);
+         aiq_free(pCamHw->mVicapItfDev);
+         pCamHw->mVicapItfDev = NULL;
+-    }
+-    if (pCamHw->_mIspParamsCvt) {
+-        AiqIspParamsCvt_deinit(pCamHw->_mIspParamsCvt);
+-        aiq_free(pCamHw->_mIspParamsCvt);
+-        pCamHw->_mIspParamsCvt = NULL;
+     }
+     if (pCamHw->_mSensorDev) {
+         AiqSensorHw_deinit(pCamHw->_mSensorDev);

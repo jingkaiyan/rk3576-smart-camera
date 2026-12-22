@@ -1,0 +1,28 @@
+#!/bin/sh
+# F13 authorizes only a confirmed slot or a bounded trial.
+set -eu
+if [ -n "${K7_TX:-}" ]; then
+    state=$(cat "$K7_TX/state")
+else
+    state=$(k7-bootctl status)
+fi
+case "$state" in
+  *"confirmed=linear-a "*|*"confirmed=hdr2-a "*) confirmed=A;;
+  *"confirmed=linear-b "*|*"confirmed=hdr2-b "*) confirmed=B;;
+  *) exit 1;;
+esac
+primary=$confirmed
+case "$state" in
+ *" trial=- "*|*" left=0 "*) ;;
+ *" trial=linear-b "*|*" trial=hdr2-b "*) primary=B;;
+ *" trial=linear-a "*|*" trial=hdr2-a "*) primary=A;;
+esac
+case "$1" in
+ get-current) case "$state" in "active=linear-a "*|"active=hdr2-a "*) echo A;; "active=linear-b "*|"active=hdr2-b "*) echo B;; *) exit 1;; esac;;
+ get-primary) echo "$primary";;
+ get-state) if [ "$2" = "$confirmed" ] || [ "$2" = "$primary" ];then echo good;else echo bad;fi;;
+ set-state)
+   # Already excluded by U-Boot. Never change the primary during the write.
+   test "$3" = bad && test "$2" != "$confirmed" && test "$primary" = "$confirmed" && test -d "${K7_TX:?}" || exit 1;;
+ *) exit 1;;
+esac

@@ -1,0 +1,166 @@
+/dts-v1/;
+
+// KICKPI K7 V1.2: IMX415 -> CSI3 -> CIF3 -> ISP virtual channel 2.
+// I2C address: 0x1a (7-bit). Host MCLK: 24 MHz. Four MIPI data lanes.
+// This file preserves the verified configuration; no electrical settings changed.
+/include/ "rk3576-k7.dtsi"
+
+&i2c8 {
+    status = "okay";
+    imx415: imx415_3@1a {
+        rockchip,diagnostic-address-check;
+        power-gpios = <&camera_power_gpio 23 1>;
+        reset-gpios = <&gpio4 21 1>;
+        pinctrl-0 = <&imx415_mclk_pins>;
+        pinctrl-names = "default";
+        assigned-clock-rates = <24000000>;
+        assigned-clocks = <&cru 58>;
+        compatible = "sony,imx415";
+        status = "okay";
+        reg = <0x1a>;
+        clocks = <&cru 58>;
+        clock-names = "xvclk";
+        power-domains = <&power 15>;
+        rockchip,camera-module-index = <0x02>;
+        rockchip,camera-module-facing = "back";
+        rockchip,camera-module-name = "CMK-OT2022-PX1";
+        rockchip,camera-module-lens-name = "IR0147-50IRC-8M-F20";
+        phandle = <0x2b8>;
+
+        port {
+
+            imx415_out: endpoint {
+                remote-endpoint = <&csi3_in>;
+                data-lanes = <0x01 0x02 0x03 0x04>;
+                phandle = <0x25>;
+            };
+        };
+    };
+};
+
+/ {
+    csi2_dphy3: csi2-dphy3 {
+        compatible = "rockchip,rk3576-csi2-dphy";
+        rockchip,hw = <&csi2_dphy0_hw &csi2_dphy1_hw>;
+        phys = <&csi_phy>;
+        phy-names = "dcphy0";
+        status = "okay";
+        phandle = <0x1da>;
+
+        ports {
+            #address-cells = <0x01>;
+            #size-cells = <0x00>;
+
+            port@0 {
+                reg = <0x00>;
+                #address-cells = <0x01>;
+                #size-cells = <0x00>;
+
+                csi3_in: endpoint@1 {
+                    reg = <0x01>;
+                    remote-endpoint = <&imx415_out>;
+                    data-lanes = <0x01 0x02 0x03 0x04>;
+                    phandle = <0x16a>;
+                };
+            };
+
+            port@1 {
+                reg = <0x01>;
+                #address-cells = <0x01>;
+                #size-cells = <0x00>;
+
+                csi3_out: endpoint@0 {
+                    reg = <0x00>;
+                    remote-endpoint = <&mipi3_in>;
+                    phandle = <0x41>;
+                };
+            };
+        };
+    };
+
+    mipi3_csi2: mipi3-csi2 {
+        compatible = "rockchip,rk3576-mipi-csi2";
+        rockchip,hw = <&mipi0_csi2_hw_27c80000 &mipi1_csi2_hw_27c90000 &mipi2_csi2_hw_27ca0000 &mipi3_csi2_hw_27cb0000 &mipi4_csi2_hw_27cc0000>;
+        status = "okay";
+        phandle = <0x1e9>;
+
+        ports {
+            #address-cells = <0x01>;
+            #size-cells = <0x00>;
+
+            port@0 {
+                reg = <0x00>;
+                #address-cells = <0x01>;
+                #size-cells = <0x00>;
+
+                mipi3_in: endpoint@1 {
+                    reg = <0x01>;
+                    remote-endpoint = <&csi3_out>;
+                    phandle = <0x26>;
+                };
+            };
+
+            port@1 {
+                reg = <0x01>;
+                #address-cells = <0x01>;
+                #size-cells = <0x00>;
+
+                mipi3_out: endpoint@0 {
+                    reg = <0x00>;
+                    remote-endpoint = <&cif3_in>;
+                    phandle = <0x4d>;
+                };
+            };
+        };
+    };
+
+    rkcif_mipi_lvds3: rkcif-mipi-lvds3 {
+        compatible = "rockchip,rkcif-mipi-lvds";
+        rockchip,hw = <&rkcif_hw>;
+        iommus = <&iommu_27c10800>;
+        status = "okay";
+        phandle = <0x4e>;
+
+        port {
+
+            cif3_in: endpoint {
+                remote-endpoint = <&mipi3_out>;
+                phandle = <0x42>;
+            };
+        };
+    };
+
+    rkcif_mipi_lvds3_sditf: rkcif-mipi-lvds3-sditf {
+        compatible = "rockchip,rkcif-sditf";
+        rockchip,cif = <&rkcif_mipi_lvds3>;
+        status = "okay";
+        phandle = <0x1fa>;
+
+        port {
+
+            cif3_out: endpoint {
+                remote-endpoint = <&isp2_in>;
+                phandle = <0x54>;
+            };
+        };
+    };
+
+    rkisp_vir2: rkisp-vir2 {
+        compatible = "rockchip,rkisp-vir";
+        rockchip,hw = <&rkisp_hw>;
+        status = "okay";
+        phandle = <0x59>;
+
+        port {
+            #address-cells = <0x01>;
+            #size-cells = <0x00>;
+
+            isp2_in: endpoint@0 {
+                reg = <0x00>;
+                remote-endpoint = <&cif3_out>;
+                phandle = <0x4f>;
+            };
+        };
+    };
+
+};

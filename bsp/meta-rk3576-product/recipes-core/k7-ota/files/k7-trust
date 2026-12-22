@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+umask 077
+base=/data/rauc/pki
+grep -q ' /data ' /proc/self/mountinfo
+verify() {
+    openssl dgst -sha256 -verify /etc/rauc/policy.pub -signature "$1/ring.sig" "$1/ring.pem" >&2
+    epoch=$(sed -n '1s/^# k7-test \([1-9][0-9]*\)$/\1/p' "$1/ring.pem")
+    test -n "$epoch" && test "${#epoch}" -le 9 || exit 1
+    openssl crl -in "$1/ring.pem" -noout -verify -CAfile "$1/ring.pem"
+}
+if [ "$#" = 0 ];then
+    verify "$base/current"
+    exit 0
+fi
+test "$#" = 1
+exec 9>/run/k7-system-slot.lock
+flock -n 9 || exit 75
+k7state=$(K7_LOCK_HELD=1 k7-bootctl status)
+echo "$k7state"|grep -q 'trial=- .*trial_boot=0 valid=11$'
+mkdir -p "$base"
+if [ -L "$base/current" ];then
+    verify "$base/current"
+    old=$epoch
+else
+    test "$1" = /etc/rauc/initial
+    old=0
+fi
+d=$(mktemp -d "$base/policy.XXXXXX")
+cp "$1/ring.pem" "$1/ring.sig" "$d/"
+verify "$d"
+test "$epoch" -gt "$old" || { echo "stale trust policy" >&2;exit 1; }
+ln -s "$d" "$d.next"
+sync
+mv -Tf "$d.next" "$base/current"
+sync
+echo "trust epoch $epoch"

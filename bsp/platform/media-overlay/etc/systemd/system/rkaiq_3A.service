@@ -1,0 +1,12 @@
+[Unit]
+Description=Rockchip ISP39 camera 3A engine
+After=systemd-udev-trigger.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/rkaiq_3A_server
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

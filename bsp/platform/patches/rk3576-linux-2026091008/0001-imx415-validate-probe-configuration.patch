@@ -1,0 +1,110 @@
+Subject: [PATCH] media: imx415: validate probe configuration and preserve errors
+
+Base SDK: rk3576-linux-2026091008
+Exact SDK revision and source hashes are recorded in source-hashes.json.
+Apply to an LF-normalized isolated kernel copy, not a running board.
+Does not change GPIO polarity, power sequencing, voltages or
+register tables.
+
+diff --git a/kernel-6.1/drivers/media/i2c/imx415.c b/kernel-6.1/drivers/media/i2c/imx415.c
+--- a/kernel-6.1/drivers/media/i2c/imx415.c
++++ b/kernel-6.1/drivers/media/i2c/imx415.c
+@@ -3017,6 +3017,9 @@
+ 
+ 	ret = imx415_read_reg(client, IMX415_REG_CHIP_ID,
+ 			      IMX415_REG_VALUE_08BIT, &id);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to read sensor ID\n");
++
+ 	if (id != CHIP_ID) {
+ 		dev_err(dev, "Unexpected sensor id(%06x), ret(%d)\n", id, ret);
+ 		return -ENODEV;
+@@ -3050,6 +3053,8 @@
+ 	char facing[2];
+ 	int ret;
+ 	u32 i, hdr_mode = 0;
++	u32 lanes;
++	unsigned long xvclk_rate;
+ 
+ 	dev_info(dev, "driver version: %02x.%02x.%02x",
+ 		DRIVER_VERSION >> 16,
+@@ -3094,44 +3099,55 @@
+ 	}
+ 
+ 	imx415->client = client;
+-	if (imx415->bus_cfg.bus.mipi_csi2.num_data_lanes == IMX415_4LANES) {
++	lanes = imx415->bus_cfg.bus.mipi_csi2.num_data_lanes;
++	if (lanes == IMX415_4LANES) {
+ 		imx415->supported_modes = supported_modes;
+ 		imx415->cfg_num = ARRAY_SIZE(supported_modes);
+-	} else {
++	} else if (lanes == IMX415_2LANES) {
+ 		imx415->supported_modes = supported_modes_2lane;
+ 		imx415->cfg_num = ARRAY_SIZE(supported_modes_2lane);
+-	}
+-	dev_info(dev, "detect imx415 lane %d\n",
+-		imx415->bus_cfg.bus.mipi_csi2.num_data_lanes);
+-
++	} else {
++		return dev_err_probe(dev, -EINVAL,
++				     "Unsupported CSI-2 lane count %u (expected 2 or 4)\n",
++				     lanes);
++	}
++	dev_info(dev, "detect imx415 lane %u\n", lanes);
++
++	of_property_read_u32(node, RKMODULE_CAMERA_FASTBOOT_ENABLE,
++		&imx415->is_thunderboot);
++
++	imx415->xvclk = devm_clk_get(dev, "xvclk");
++	if (IS_ERR(imx415->xvclk))
++		return dev_err_probe(dev, PTR_ERR(imx415->xvclk),
++				     "Failed to get xvclk\n");
++
++	xvclk_rate = clk_get_rate(imx415->xvclk);
+ 	for (i = 0; i < imx415->cfg_num; i++) {
+-		if (hdr_mode == imx415->supported_modes[i].hdr_mode) {
++		if (hdr_mode == imx415->supported_modes[i].hdr_mode &&
++		    imx415->supported_modes[i].xvclk == xvclk_rate) {
+ 			imx415->cur_mode = &imx415->supported_modes[i];
+ 			break;
+ 		}
+ 	}
+-
+-	of_property_read_u32(node, RKMODULE_CAMERA_FASTBOOT_ENABLE,
+-		&imx415->is_thunderboot);
+-
+-	imx415->xvclk = devm_clk_get(dev, "xvclk");
+-	if (IS_ERR(imx415->xvclk)) {
+-		dev_err(dev, "Failed to get xvclk\n");
+-		return -EINVAL;
+-	}
+-
+-	for (i = 0; i < imx415->cfg_num; i++) {
+-		if (hdr_mode == imx415->supported_modes[i].hdr_mode &&
+-		    imx415->supported_modes[i].xvclk == clk_get_rate(imx415->xvclk)) {
+-			imx415->cur_mode = &imx415->supported_modes[i];
+-			break;
+-		}
+-	}
++	if (!imx415->cur_mode)
++		return dev_err_probe(dev, -EINVAL,
++				     "No mode for %u lanes, xvclk %lu Hz, HDR %u\n",
++				     lanes, xvclk_rate, hdr_mode);
++
++	dev_info(dev, "selected %ux%u, xvclk %lu Hz, HDR %u\n",
++		 imx415->cur_mode->width, imx415->cur_mode->height,
++		 xvclk_rate, hdr_mode);
+ 
+ 	imx415->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_ASIS);
++	if (IS_ERR(imx415->reset_gpio) &&
++	    PTR_ERR(imx415->reset_gpio) == -EPROBE_DEFER)
++		return -EPROBE_DEFER;
+ 	if (IS_ERR(imx415->reset_gpio))
+ 		dev_warn(dev, "Failed to get reset-gpios\n");
+ 	imx415->power_gpio = devm_gpiod_get(dev, "power", GPIOD_ASIS);
++	if (IS_ERR(imx415->power_gpio) &&
++	    PTR_ERR(imx415->power_gpio) == -EPROBE_DEFER)
++		return -EPROBE_DEFER;
+ 	if (IS_ERR(imx415->power_gpio))
+ 		dev_warn(dev, "Failed to get power-gpios\n");
+ 	imx415->pinctrl = devm_pinctrl_get(dev);

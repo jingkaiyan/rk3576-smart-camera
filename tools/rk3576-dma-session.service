@@ -1,0 +1,32 @@
+[Unit]
+Description=RK3576 supervised DMA-BUF camera and Qt session
+Conflicts=rk3576-display.service
+After=rk3576-display.service systemd-udev-trigger.service rkaiq_3A.service alsa-restore.service
+Wants=rkaiq_3A.service alsa-restore.service
+
+[Service]
+Type=simple
+Environment=QT_QPA_PLATFORM=eglfs
+Environment=QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+Environment=QT_QPA_EGLFS_KMS_CONFIG=/run/rk3576-dma-session/eglfs.json
+Environment=QT_QPA_EGLFS_KMS_ATOMIC=1
+Environment=RKROBOT_PREVIEW_BACKEND=auto
+Environment=RKROBOT_UNIFIED_ATOMIC=1
+Environment=RKROBOT_MIC_PROFILE=k7-analog
+Environment=RKROBOT_AUDIO_BACKEND=alsa
+Environment=RKROBOT_ALSA_DEVICE=plughw:CARD=rockchipes8388,DEV=0
+Environment=GST_GL_PLATFORM=egl
+Environment=GST_GL_API=gles2
+Environment=GST_GL_WINDOW=gbm
+Environment=XDG_RUNTIME_DIR=/run/rk3576-dma-session
+RuntimeDirectory=rk3576-dma-session
+RuntimeDirectoryMode=0700
+ExecStartPre=/opt/rk3576/bin/display_setup /dev/dri/card0 /run/rk3576-dma-session/eglfs.json
+ExecCondition=/usr/bin/test -e /run/systemd/system/rkaiq_3A.service.d/49-weak-test-route.conf
+ExecStart=/opt/rk3576/bin/dma_session /run/rk3576-dma-session/camera.sock --prepare /usr/bin/rk3576-camera-mode rearm-online --capture /opt/rk3576/bin/dma_capture_service /run/rk3576-dma-session/camera.sock 0 --consumer /opt/rk3576/bin/video_ui --source camera --camera-profile 1080p60 --auto-start
+# Notify the supervisor first; it owns consumer draining and capture shutdown order.
+# systemd still kills the entire cgroup if orderly shutdown exceeds the deadline.
+KillMode=mixed
+TimeoutStopSec=20
+# The supervisor enforces three restarts per minute. Do not reset that budget here.
+Restart=no

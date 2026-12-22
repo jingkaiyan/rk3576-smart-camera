@@ -1,0 +1,73 @@
+#!/bin/sh
+# Save one metadata-only report per camera mode without acquiring the video node.
+set -eu
+umask 077
+directory=${STATE_DIRECTORY:-/var/lib/rk3576/diagnostics}
+mode_path=/sys/bus/i2c/devices/8-001a/of_node/rockchip,camera-hdr-mode
+iq_filename=/etc/iqfiles/imx415_CMK-OT2022-PX1_IR0147-50IRC-8M-F20.json
+isp=/proc/rkisp-vir2
+cif=/proc/rkcif-mipi-lvds3
+
+mode=linear
+if [ -r "$mode_path" ]; then
+    case "$(hexdump -v -e '1/1 "%02x"' "$mode_path")" in
+        00000000) ;;
+        00000005) mode=hdr2 ;;
+        *) mode=unknown ;;
+    esac
+fi
+
+sample() {
+    printf '\n[%s]\n' "$1"
+    printf 'uptime_seconds='
+    cut -d ' ' -f1 /proc/uptime
+    if [ -r "$isp" ]; then
+        grep -E '^Input |^Output |^Isp offline mode|^Interrupt |^HDRMGE|^HDRDRC|^GAMMA_OUT|^AWBGAIN|^BAYER3D|^BAY3D|^DHAZ|^CSM|^BLS' "$isp" || true
+    fi
+    if [ -r "$cif" ]; then
+        grep -E 'lanes:|frame dma end:|all err count:' "$cif" || true
+    fi
+}
+
+mkdir -p "$directory"
+report=$(mktemp "$directory/.camera-boot.XXXXXX")
+trap 'rm -f "$report"' EXIT
+{
+    printf 'camera_mode=%s\n' "$mode"
+    printf 'boot_id='
+    cat /proc/sys/kernel/random/boot_id
+    printf 'captured_utc='
+    date -u +%Y-%m-%dT%H:%M:%SZ
+    uname -r
+    systemctl show -p Id -p ActiveState -p SubState -p MainPID \
+        rk3576-display.service rkaiq_3A.service systemd-networkd.service
+    pid=$(systemctl show -p MainPID --value rkaiq_3A.service)
+    case "$pid" in
+        ''|0|*[!0-9]*) echo 'iq_status=no_3a_process' ;;
+        *)
+            if [ -r "/proc/$pid/root$iq_filename" ]; then
+                printf 'iq_sha256='
+                sha256sum "/proc/$pid/root$iq_filename" | cut -d ' ' -f1
+            else
+                echo 'iq_status=not_readable'
+            fi
+            ;;
+    esac
+    printf '\n[network]\n'
+    ip link show || true
+    ip address show || true
+    ip route show || true
+    printf '\n[networkd journal]\n'
+    journalctl -b -u systemd-networkd.service -n 25 --no-pager -o short-monotonic
+    sample sample_before
+    sleep 2
+    sample sample_after
+    probe=/opt/rk3576/bin/isp_state_probe
+    if [ -x "$probe" ] && [ -S /tmp/UNIX.domain0 ]; then
+        printf '\n[3A readback]\n'
+        "$probe" --socket /tmp/UNIX.domain0 --timeout-ms 1500 \
+            --queries version,mode,scene,exposure,awb-gain,btnr,csm || echo '3a_readback_failed'
+    fi
+} > "$report"
+mv "$report" "$directory/camera-boot-$mode.txt"
+trap - EXIT

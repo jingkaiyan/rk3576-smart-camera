@@ -1,0 +1,176 @@
+--- a/gst/rockchipmpp/gstmppenc.c
++++ b/gst/rockchipmpp/gstmppenc.c
+@@ -103,6 +103,8 @@
+   PROP_HEIGHT,
+   PROP_ZERO_COPY_PKT,
+   PROP_ARM_AFBC,
++  PROP_COLORIMETRY_SIGNALLING,
++  PROP_COLORIMETRY_SIGNALLING_VERSION,
+   PROP_LAST,
+ };
+ 
+@@ -291,6 +293,12 @@
+   GstMppEnc *self = GST_MPP_ENC (encoder);
+ 
+   switch (prop_id) {
++    case PROP_COLORIMETRY_SIGNALLING:
++      g_value_set_boolean (value, TRUE);
++      break;
++    case PROP_COLORIMETRY_SIGNALLING_VERSION:
++      g_value_set_uint (value, 2);
++      break;
+     case PROP_MAX_PENDING:
+       g_value_set_uint (value, self->max_pending);
+       break;
+@@ -617,6 +625,48 @@
+   return gst_mpp_video_info_align (info, hstride, vstride);
+ }
+ 
++/* RK3576 project: preserve negotiated video colour in encoder SPS/VUI.
++ * No pixel conversion: output range is explicitly identical to input range.
++ * Unknown values stay unspecified; never infer a matrix from frame dimensions.
++ */
++static gboolean
++gst_mpp_enc_apply_colorimetry (GstMppEnc * self, const GstVideoInfo * info)
++{
++  const GstVideoColorimetry *color = &info->colorimetry;
++
++  MppFrameColorRange range = MPP_FRAME_RANGE_UNSPECIFIED;
++  guint matrix = gst_video_color_matrix_to_iso (color->matrix);
++  guint transfer = gst_video_transfer_function_to_iso (color->transfer);
++  guint primaries = gst_video_color_primaries_to_iso (color->primaries);
++
++  if (GST_VIDEO_INFO_IS_RGB (info)) {
++    GST_ERROR_OBJECT (self, "Explicit RGB-to-YUV colour conversion required before MPP encoder");
++    return FALSE;
++  }
++
++  if (color->range == GST_VIDEO_COLOR_RANGE_0_255)
++    range = MPP_FRAME_RANGE_JPEG;
++  else if (color->range == GST_VIDEO_COLOR_RANGE_16_235)
++    range = MPP_FRAME_RANGE_MPEG;
++
++  if (mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:range", range) != MPP_OK ||
++      mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:range_out", range) != MPP_OK ||
++      mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:colorspace", matrix) != MPP_OK ||
++      mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:colortrc", transfer) != MPP_OK ||
++      mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:colorprim", primaries) != MPP_OK) {
++    GST_ERROR_OBJECT (self, "MPP rejected negotiated colour configuration");
++    return FALSE;
++  }
++
++  mpp_frame_set_color_range (self->mpp_frame, range);
++  mpp_frame_set_colorspace (self->mpp_frame, matrix);
++  mpp_frame_set_color_trc (self->mpp_frame, transfer);
++  mpp_frame_set_color_primaries (self->mpp_frame, primaries);
++  GST_INFO_OBJECT (self, "colour propagation: range=%d matrix=%u transfer=%u primaries=%u",
++      range, matrix, transfer, primaries);
++  return TRUE;
++}
++
+ static gboolean
+ gst_mpp_enc_set_format (GstVideoEncoder * encoder, GstVideoCodecState * state)
+ {
+@@ -712,6 +762,9 @@
+   mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:format", format);
+   mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:width", width);
+   mpp_enc_cfg_set_s32 (self->mpp_cfg, "prep:height", height);
++
++  if (!gst_mpp_enc_apply_colorimetry (self, info))
++    return FALSE;
+ 
+   mpp_enc_cfg_set_s32 (self->mpp_cfg, "rc:fps_in_flex", 0);
+   mpp_enc_cfg_set_s32 (self->mpp_cfg, "rc:fps_in_num",
+@@ -1288,6 +1341,15 @@
+   gobject_class->set_property = GST_DEBUG_FUNCPTR (gst_mpp_enc_set_property);
+   gobject_class->get_property = GST_DEBUG_FUNCPTR (gst_mpp_enc_get_property);
+ 
++  g_object_class_install_property (gobject_class, PROP_COLORIMETRY_SIGNALLING,
++      g_param_spec_boolean ("colorimetry-signalling", "Colour signalling",
++          "RK3576 project: negotiated colour is propagated to MPP SPS/VUI",
++          TRUE, G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
++  g_object_class_install_property (gobject_class, PROP_COLORIMETRY_SIGNALLING_VERSION,
++      g_param_spec_uint ("colorimetry-signalling-version", "Colour signalling version",
++          "2: encoder SPS and decoded-frame colour propagation", 2, 2, 2,
++          G_PARAM_READABLE | G_PARAM_STATIC_STRINGS));
++
+   env = g_getenv ("GST_MPP_ENC_MAX_PENDING");
+   if (env)
+     DEFAULT_PROP_MAX_PENDING = MAX (MIN (atoi (env), MPP_MAX_PENDING), 1);
+--- a/gst/rockchipmpp/gstmppdec.c
++++ b/gst/rockchipmpp/gstmppdec.c
+@@ -402,7 +402,7 @@
+ static gboolean
+ gst_mpp_dec_update_video_info (GstVideoDecoder * decoder, GstVideoFormat format,
+     guint width, guint height, gint hstride, gint vstride, guint align,
+-    gboolean afbc)
++    gboolean afbc, MppFrame colour_frame)
+ {
+   GstMppDec *self = GST_MPP_DEC (decoder);
+   GstVideoInfo *info = &self->info;
+@@ -413,6 +413,31 @@
+   /* Sinks like kmssink require width and height align to 2 */
+   output_state = gst_video_decoder_set_output_state (decoder, format,
+       GST_ROUND_UP_2 (width), GST_ROUND_UP_2 (height), self->input_state);
++  /* RK3576 project: decoded SPS/VUI is authoritative over stale container caps.
++   * Update known fields only; absent MPP metadata keeps the negotiated fallback.
++   * This changes metadata, never YUV sample values.
++   */
++  if (colour_frame) {
++    GstVideoColorimetry *color = &output_state->info.colorimetry;
++    MppFrameColorRange range = mpp_frame_get_color_range (colour_frame);
++    GstVideoColorMatrix matrix = gst_video_color_matrix_from_iso (
++        mpp_frame_get_colorspace (colour_frame));
++    GstVideoTransferFunction transfer = gst_video_transfer_function_from_iso (
++        mpp_frame_get_color_trc (colour_frame));
++    GstVideoColorPrimaries primaries = gst_video_color_primaries_from_iso (
++        mpp_frame_get_color_primaries (colour_frame));
++
++    if (range == MPP_FRAME_RANGE_JPEG)
++      color->range = GST_VIDEO_COLOR_RANGE_0_255;
++    else if (range == MPP_FRAME_RANGE_MPEG)
++      color->range = GST_VIDEO_COLOR_RANGE_16_235;
++    if (matrix != GST_VIDEO_COLOR_MATRIX_UNKNOWN)
++      color->matrix = matrix;
++    if (transfer != GST_VIDEO_TRANSFER_UNKNOWN)
++      color->transfer = transfer;
++    if (primaries != GST_VIDEO_COLOR_PRIMARIES_UNKNOWN)
++      color->primaries = primaries;
++  }
+   output_state->caps = gst_video_info_to_caps (&output_state->info);
+ 
+   if (afbc) {
+@@ -463,7 +488,7 @@
+     GstVideoFormat format, guint width, guint height, guint align)
+ {
+   return gst_mpp_dec_update_video_info (decoder, format, width, height, 0, 0,
+-      align, FALSE);
++      align, FALSE, NULL);
+ }
+ 
+ void
+@@ -595,7 +620,7 @@
+   }
+ 
+   if (!gst_mpp_dec_update_video_info (decoder, dst_format,
+-          dst_width, dst_height, hstride, vstride, 0, afbc))
++          dst_width, dst_height, hstride, vstride, 0, afbc, mframe))
+     return GST_FLOW_NOT_NEGOTIATED;
+ 
+   return GST_FLOW_OK;
+--- a/gst/rockchipmpp/gstmpp.c
++++ b/gst/rockchipmpp/gstmpp.c
+@@ -476,6 +476,13 @@
+   if (mpp_frame_get_ver_stride (frame) != mpp_frame_get_ver_stride (other))
+     return TRUE;
+ 
++  /* A colour-only SPS change also requires new raw caps. */
++  if (mpp_frame_get_color_range (frame) != mpp_frame_get_color_range (other) ||
++      mpp_frame_get_colorspace (frame) != mpp_frame_get_colorspace (other) ||
++      mpp_frame_get_color_trc (frame) != mpp_frame_get_color_trc (other) ||
++      mpp_frame_get_color_primaries (frame) != mpp_frame_get_color_primaries (other))
++    return TRUE;
++
+   return FALSE;
+ }
+ 

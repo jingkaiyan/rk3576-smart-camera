@@ -1,0 +1,5 @@
+# Diagnostic variant: keep the product configuration and use a separate module path.
+CONFIG_LOCALVERSION="-k7-trace1"
+CONFIG_TRACEPOINTS=y
+CONFIG_TRACING=y
+CONFIG_EVENT_TRACING=y

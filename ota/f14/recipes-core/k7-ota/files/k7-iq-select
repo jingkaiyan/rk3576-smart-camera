@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+config=/opt/rk3576/config
+source=$config/imx415-bt709-full.json
+node=/sys/bus/i2c/devices/8-001a/of_node/rockchip,camera-hdr-mode
+if [ -r "$node" ] && [ "$(hexdump -v -e '1/1 "%02x"' "$node")" = 00000005 ]; then
+    source=$config/imx415-hdr2-gamma-090.json
+fi
+test -s "$source"
+ln -sf "$source" /run/k7-active-camera-iq.json

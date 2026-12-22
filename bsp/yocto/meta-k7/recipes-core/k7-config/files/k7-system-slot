@@ -1,0 +1,89 @@
+#!/bin/bash
+# Device-local A/B selection and recovery. Root is required for destructive actions.
+set -euo pipefail
+state=/data/boot/state
+current=$(cat /etc/k7-slot)
+if [ "${1:-status}" != status ]; then
+    exec 9>/run/k7-system-slot.lock
+    flock -n 9 || { echo "Another slot operation is running" >&2; exit 1; }
+fi
+device() {
+    case "$1" in a) readlink -f /dev/k7-root-a;; b) readlink -f /dev/k7-root-b;; *) echo "Expected a or b" >&2; exit 2;; esac
+}
+save_state() {
+    printf '%s %s %s\n' "$1" "$2" "$3" >"$state.new"
+    sync
+    mv "$state.new" "$state"
+    sync
+}
+check_slot() {
+    local target=$1 dev mountpoint=/run/k7-slot-check
+    dev=$(device "$target")
+    mkdir -p "$mountpoint"
+    mount -o ro "$dev" "$mountpoint"
+    local valid=0
+    if grep -q '^ID=k7$' "$mountpoint/etc/os-release" &&
+       [ "$(cat "$mountpoint/etc/k7-slot")" = "$target" ] &&
+       chroot "$mountpoint" /bin/sh -c 'test -x /sbin/init'; then valid=1; fi
+    umount "$mountpoint"
+    [ "$valid" = 1 ] || { echo "Invalid target system" >&2; exit 1; }
+}
+case "${1:-status}" in
+    status)
+        printf 'running=%s\n' "$current"
+        cat "$state" /data/boot/selection-last
+        ;;
+    commit)
+        read -r mode slot previous <"$state"
+        [ "$mode" = booting ] && [ "$slot" = "$current" ]
+        systemctl is-active --quiet sshd.socket
+        save_state active "$current" "$current"
+        echo "Committed $current"
+        ;;
+    trial)
+        [ "$current" != r ] && [ "$2" != "$current" ]
+        check_slot "$2"
+        save_state trial "$2" "$current"
+        systemctl reboot --no-block
+        ;;
+    recovery)
+        [ "$current" = a ] || [ "$current" = b ]
+        save_state recovery r "$current"
+        systemctl reboot --no-block
+        ;;
+    resume)
+        [ "$current" = r ]
+        check_slot "$2"
+        save_state active "$2" "$2"
+        systemctl reboot --no-block
+        ;;
+    restore)
+        [ "$current" = r ]
+        target=$2
+        dev=$(device "$target")
+        [ "$(cat "/sys/block/$(basename "$(readlink -f /dev/k7-system)")/device/type")" = SD ]
+        node=$(cat "/sys/class/block/${dev##*/}/dev")
+        if awk -v d="$node" '$3==d{found=1} END{exit !found}' /proc/self/mountinfo; then
+            echo "Refusing to overwrite mounted system" >&2; exit 1
+        fi
+        cd /recovery
+        sha256sum -c SHA256SUMS
+        gzip -t k7-camera.ext4.gz
+        gzip -dc k7-camera.ext4.gz | dd of="$dev" bs=1M
+        sync
+        e2fsck -f -p "$dev"
+        resize2fs "$dev"
+        tune2fs -U random -L "k7-root-$target" "$dev"
+        mkdir -p /run/k7-restore
+        mount "$dev" /run/k7-restore
+        /recovery/provision-slot.sh /run/k7-restore /recovery/identity "$target"
+        cp /usr/sbin/k7-system-slot /run/k7-restore/usr/sbin/
+        cp /data/boot/k7-camera-boot-mode /run/k7-restore/opt/rk3576/bin/
+        rm -rf /run/k7-restore/opt/rk3576/hdr2-boot-staging-v1
+        sync
+        umount /run/k7-restore
+        e2fsck -f -p "$dev"
+        echo "Restored $target. Use k7-system-slot resume $target to boot it."
+        ;;
+    *) echo "Usage: k7-system-slot {status|trial a/b|commit|recovery|restore a/b|resume a/b}" >&2; exit 2;;
+esac

@@ -1,0 +1,28 @@
+[Unit]
+Description=SRT capture lease and detection metadata
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+[Service]
+ExecStart=/opt/k7-compat/lib/ld-linux-aarch64.so.1 --library-path /opt/k7-compat/lib /opt/rk3576/bin/srt_control /data/device/p2p.key
+RuntimeDirectory=rk3576-srt
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=5
+MemoryMax=192M
+TasksMax=64
+CPUQuota=100%
+Nice=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

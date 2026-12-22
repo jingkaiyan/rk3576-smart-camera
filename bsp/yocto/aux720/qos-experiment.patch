@@ -1,0 +1,37 @@
+--- a/support/yocto/pack-boot.py
++++ b/support/yocto/pack-boot.py
+@@ -16,7 +16,12 @@
+ parser.add_argument("output", type=Path)
+ parser.add_argument("--initrd", type=Path, required=True)
+ parser.add_argument("--kernel",type=Path,help="Replace the verified base kernel with a rebuilt arm64 Image")
++parser.add_argument("--vicap-priority", type=lambda s: int(s,0), choices=(0x404,),
++                    help="K7 trial only, change VICAP priority through Rockchip PM domains")
++parser.add_argument("--vicap-mode", type=int, choices=(0,), help="K7 trial with mode-init")
+ args = parser.parse_args()
++if args.vicap_mode is not None and args.vicap_priority is None:
++    parser.error("--vicap-mode requires --vicap-priority")
+ output = args.output.resolve()
+ output.mkdir(parents=True, exist_ok=True)
+ raw = args.original.read_bytes()
+@@ -31,6 +36,21 @@
+         if payload[56:60] != b"ARM\x64":
+             raise ValueError("Invalid arm64 Image")
+     (output / name).write_bytes(payload)
++    if name == "fdt" and args.vicap_priority is not None:
++        path = "/qos@27f10100"
++        expected, _ = parse(payload)
++        if b"rockchip,rk3576" not in expected["/"]["compatible"] or \
++                cells(expected[path]["reg"]) != [0,0x27f10100,0,0x20]:
++            raise ValueError("Wrong SoC or VICAP QoS node")
++        expected[path]["priority-init"] = struct.pack(">I",args.vicap_priority)
++        subprocess.run(["fdtput","-t","x",str(output/name),path,"priority-init",
++                        hex(args.vicap_priority)],check=True)
++        if args.vicap_mode is not None:
++            expected[path]["mode-init"] = struct.pack(">I",args.vicap_mode)
++            subprocess.run(["fdtput","-t","x",str(output/name),path,"mode-init",
++                            str(args.vicap_mode)],check=True)
++        if parse((output/name).read_bytes())[0] != expected:
++            raise ValueError("Unexpected changes outside VICAP priority")
+ 
+ initrd = args.initrd.resolve()
+ assert initrd.is_file()

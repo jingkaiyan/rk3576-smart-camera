@@ -1,0 +1,50 @@
+#!/bin/bash
+# K7 E2 SD layout v1. Read-only diagnostic, does not grant permission to write.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+fail() { echo "BLOCKED $*" >&2; exit 1; }
+[[ $# == 0 ]] || fail "only rootfs inspection supported"
+[[ $EUID == 0 ]] || fail "root required"
+exec 9>>/run/k7-system-slot.lock
+flock -n 9 || fail "slot operation in progress"
+exec 8>>/run/k7-camera-boot.lock
+flock -n 8 || fail "camera FIT update in progress"
+disk=$(readlink -f /dev/k7-system)
+[[ $disk =~ ^/dev/mmcblk[0-9]+$ ]] || fail disk
+sys=/sys/class/block/${disk##*/}
+[[ $(cat "$sys/device/type") == SD ]] || fail medium
+part() {
+    local node="${disk}p$1"
+    [[ -b $node && $(blkid -s PARTLABEL -o value "$node") == "$2" ]] || fail "partition $1"
+    [[ $3 == - || $(readlink -f "/dev/k7-$3") == "$node" ]] || fail "alias $3"
+    [[ $(cat "${sys}p$1/size") == "$4" || $4 == any ]] || fail "size $1"
+}
+part 3 boot boot 131072
+part 4 recovery - 262144
+part 6 rootfs_a root-a 10485760
+part 7 rootfs_b root-b 10485760
+part 8 recoveryfs recovery 4194304
+part 9 data data any
+mounted() { awk -v p="$1" '$5==p {print $3}' /proc/self/mountinfo; }
+[[ $(mounted /data) == "$(cat "${sys}p9/dev")" ]] || fail data
+case "$(mounted /)" in
+    "$(cat "${sys}p6/dev")") current=a; target=b; n=7;;
+    "$(cat "${sys}p7/dev")") current=b; target=a; n=6;;
+    *) fail "unknown root";;
+esac
+[[ $(cat /etc/k7-slot) == "$current" ]] || fail "root identity"
+[[ $(cat /data/boot/state) == "active $current $current" ]] || fail "unconfirmed or inconsistent state"
+id=$(cat "${sys}p$n/dev")
+awk -v id="$id" '$3==id {busy=1} END {exit busy}' /proc/self/mountinfo || fail "mounted target"
+[[ -z $(ls -A "${sys}p$n/holders") ]] || fail "target has holders"
+[[ $(blkid -s TYPE -o value "${disk}p$n") == ext4 ]] || fail "unexpected target filesystem"
+digest() { sha256sum | cut -d' ' -f1; }
+case $(digest </dev/k7-boot) in
+    e7c051631a8091be92debc90dff1d3adc69ad56f1c2e7a979ef3a7a3dcd65717) fit=linear;;
+    7066a7ebd0ecc817ff403801df77afca551123a1ebfd917d84957b2a6010dff0) fit=hdr2;;
+    *) fail "unrecognized boot FIT";;
+esac
+recovery=$(dd if="${disk}p4" bs=1M count=64 2>/dev/null | digest)
+[[ $recovery == 2f38281ef1a1e0906b4654dc26270f32ba1e218b0e3f5d952fc7327cba9f84ca ]] || fail "recovery FIT"
+echo "layout=K7-E2 current=$current inactive=$target device=${disk}p$n fit=$fit boot_ab=no recovery_prefix=match"
+

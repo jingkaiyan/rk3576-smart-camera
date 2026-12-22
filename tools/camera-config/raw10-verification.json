@@ -1,0 +1,24 @@
+{
+  "boot_after": "ae7363c2-aec9-4370-813a-9a5fa69f6445",
+  "driver": "imx415",
+  "input_fps": 59.99002107992329,
+  "mclk": "clk_mipi_cameraout_m2             1        2        0    24000000          0     0  50000         Y",
+  "isp_input": "Input      rkcif-mipi-lvds3 Format:SGBRG10_1X10 Size:3840x2160@60fps Offset(0,0) Inp:0x100",
+  "isp_output": "Output     rkisp_mainpath Format:NV12 Size:1920x1080 Dcrop(0,0|3840x2160) (frame:8868 rate:16ms delay:16ms frameloss:0 bufcnt:5)",
+  "service": "NRestarts=0\nActiveState=active",
+  "ui_sha256": "01890f2e6a8081d3a0b14005fe698c4ea93b043d5e8ee5019295acbfe3afd61f",
+  "ui_has_retired_profiles": false,
+  "sensor_controls": "horizontal_blanking: 4664\nvertical_blanking: 58\nlink_frequency: 5 (720000000 0x2aea5400)\npixel_rate: 576000000\n",
+  "remote": {
+    "connector": 176,
+    "format": "ARGB8888",
+    "frames": 281,
+    "height": 720,
+    "local_video_rga": false,
+    "remote_cpu_copy": true,
+    "width": 1280
+  },
+  "kernel_flashed": false,
+  "audio_requested": false,
+  "recording_requested": false
+}

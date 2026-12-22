@@ -1,0 +1,24 @@
+[Unit]
+Description=Temporary offline 4K60 test
+[Service]
+EnvironmentFile=/etc/k7-media.env
+Environment=RKROBOT_CAMERA_READ_ONLY=1
+Environment=RKROBOT_CLUSTER_POLICY=1
+Environment=RKROBOT_UPLINK_MANAGED=1
+Environment=RKROBOT_UPLINK_SIZE=2160p
+Environment=RKROBOT_IPC_BUFFERS=12
+Environment=QT_QPA_PLATFORM=eglfs
+Environment=QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+Environment=QT_QPA_EGLFS_KMS_CONFIG=/run/rk3576-monitor/eglfs.json
+Environment=QT_QPA_EGLFS_KMS_ATOMIC=1
+Environment=RKROBOT_PREVIEW_BACKEND=auto
+Environment=RKROBOT_UNIFIED_ATOMIC=1
+Environment=XDG_RUNTIME_DIR=/run/rk3576-monitor
+Environment=GST_GL_PLATFORM=egl
+Environment=GST_GL_API=gles2
+Environment=GST_GL_WINDOW=gbm
+Environment=RKROBOT_P2P_FEED=1
+ExecStart=/bin/bash /run/a1/camera-test
+RuntimeMaxSec=650
+TimeoutStopSec=10
+ExecStopPost=/usr/bin/systemctl --no-block start rk3576-camera-monitor

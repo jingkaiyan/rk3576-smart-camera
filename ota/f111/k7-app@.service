@@ -1,0 +1,8 @@
+[Service]
+ExecStart=/bin/bash /usr/sbin/k7-app-api
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+RuntimeMaxSec=30
+MemoryMax=48M
+UMask=0077

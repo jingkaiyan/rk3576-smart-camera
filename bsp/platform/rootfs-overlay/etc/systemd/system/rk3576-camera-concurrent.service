@@ -1,0 +1,9 @@
+[Unit]
+Description=Switch to the qualified RK3576 concurrent camera mode
+After=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rk3576-camera-mode concurrent
+TimeoutStartSec=60
+TimeoutStopSec=20

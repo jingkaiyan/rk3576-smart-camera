@@ -1,0 +1,48 @@
+#!/bin/sh
+set -eu
+test -d "${K7_TX:?}"
+disk=$(readlink -f /dev/k7-system)
+case "$RAUC_CURRENT_BOOTNAME:$K7_TARGET" in
+ A:b) root=7;linear=10;hdr=13;;
+ B:a) root=6;linear=3;hdr=12;;
+ *) exit 1;;
+esac
+k7-trust
+K7_VERSION=$(sed -n "s/^version=//p" "$RAUC_BUNDLE_MOUNT_POINT/manifest.raucm")
+k7-version-check "$K7_VERSION" "$(cat /etc/k7-version)" "$(cat /data/rauc/version-$RAUC_CURRENT_BOOTNAME)"
+mask=0
+for n in $RAUC_TARGET_SLOTS; do
+ case "$n" in *[!0-9]*) exit 1;; esac
+ set +u
+ eval "cls=\$RAUC_SLOT_CLASS_$n file=\$RAUC_IMAGE_NAME_$n hash=\$RAUC_IMAGE_DIGEST_$n dev=\$RAUC_SLOT_DEVICE_$n"
+ set -u
+ test -n "$file" && test -n "$hash" || { echo "missing image for $cls" >&2;exit 1; }
+ case "$cls:$file" in
+  rootfs:rootfs.img) p=$root; mask=$((mask | 1));;
+  linear:linear-$K7_TARGET.img) p=$linear; mask=$((mask | 2));;
+  hdr:hdr-$K7_TARGET.img) p=$hdr; mask=$((mask | 4));;
+  *) echo "wrong image $cls $file" >&2;exit 1;;
+ esac
+ test "$(readlink -f "$dev")" = "${disk}p$p"
+ id=$(cat "/sys/class/block/${disk##*/}p$p/dev")
+ if grep -q " $id " /proc/self/mountinfo;then echo "target mounted" >&2;exit 1;fi
+ size=$(stat -c %s "$RAUC_BUNDLE_MOUNT_POINT/$file")
+ test "$size" -gt 0 && test $((size%4096)) = 0 || exit 1
+ test "$size" -le "$(blockdev --getsize64 "$dev")"
+ if [ "$cls" != rootfs ];then test "$size" = 67108864;fi
+ if [ "${0##*/}" = k7-post ];then
+   blockdev --flushbufs "$dev"
+   sum=$(dd if="$dev" bs=4096 count=$((size/4096)) | sha256sum)
+   test "${sum%% *}" = "$hash" || { echo "readback failed $cls" >&2;exit 1; }
+   echo "verified $file $hash"
+ fi
+done
+test "$mask" = 7
+if [ "${0##*/}" = k7-post ]; then
+ case "$K7_TARGET" in a) dest=A;; b) dest=B;; esac
+ printf "%s\n" "$K7_VERSION" > /data/rauc/version.tmp
+ sync
+ mv /data/rauc/version.tmp "/data/rauc/version-$dest"
+ sync
+fi
+if [ "${0##*/}" = k7-post ];then echo "$K7_TARGET" >"$K7_TX/verified";fi

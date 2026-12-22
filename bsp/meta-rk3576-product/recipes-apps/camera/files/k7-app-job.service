@@ -1,0 +1,4 @@
+[Service]
+Type=exec
+ExecStart=/bin/bash /usr/sbin/k7-app-job
+UMask=0077

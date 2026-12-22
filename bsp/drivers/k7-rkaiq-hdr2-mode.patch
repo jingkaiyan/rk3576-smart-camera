@@ -1,0 +1,32 @@
+--- a/rkaiq_3A_server/rkaiq_3A_server.cpp
++++ b/rkaiq_3A_server/rkaiq_3A_server.cpp
+@@ -141,6 +141,20 @@
+         return ret;
+ }
+ 
++static rk_aiq_working_mode_t camera_working_mode(const char* sensor)
++{
++    if (!strstr(sensor, "imx415 8-001a"))
++        return RK_AIQ_WORKING_MODE_NORMAL;
++    FILE* property = fopen("/sys/bus/i2c/devices/8-001a/of_node/rockchip,camera-hdr-mode", "rb");
++    if (!property)
++        return RK_AIQ_WORKING_MODE_NORMAL;
++    unsigned char bytes[4] = {};
++    const bool hdr2 = fread(bytes, 1, sizeof(bytes), property) == sizeof(bytes)
++        && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0 && bytes[3] == 5;
++    fclose(property);
++    return hdr2 ? RK_AIQ_WORKING_MODE_ISP_HDR2 : RK_AIQ_WORKING_MODE_NORMAL;
++}
++
+ static void init_engine(struct rkaiq_media_info *media_info)
+ {
+     int index;
+@@ -153,7 +167,7 @@
+         rk_aiq_uapi2_sysctl_setMulCamConc(media_info->aiq_ctx, 1);
+ 
+     if (rk_aiq_uapi2_sysctl_prepare(media_info->aiq_ctx,
+-            width, height, RK_AIQ_WORKING_MODE_NORMAL)) {
++            width, height, camera_working_mode(media_info->sensor_entity_name))) {
+         ERR("rkaiq engine prepare failed !\n");
+         exit(-1);
+     }

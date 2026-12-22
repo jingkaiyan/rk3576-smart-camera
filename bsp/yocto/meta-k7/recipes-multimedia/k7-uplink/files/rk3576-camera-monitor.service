@@ -1,0 +1,39 @@
+[Unit]
+Description=RK3576 shared capture, uplink and local AI display
+Wants=network.target rkaiq_3A.service
+After=network.target rkaiq_3A.service
+Conflicts=rk3576-display.service rk3576-camera-uplink.service
+ConditionPathExists=/data/device/publish.url
+
+[Service]
+Type=simple
+RuntimeDirectory=rk3576-monitor
+RuntimeDirectoryMode=0700
+UMask=0077
+EnvironmentFile=/etc/k7-media.env
+Environment=RKROBOT_CAMERA_READ_ONLY=1
+Environment=RKROBOT_CLUSTER_POLICY=1
+Environment=RKROBOT_UPLINK_MANAGED=1
+Environment=RKROBOT_UPLINK_SIZE=2160p
+Environment=RKROBOT_IPC_BUFFERS=12
+Environment=QT_QPA_PLATFORM=eglfs
+Environment=QT_QPA_EGLFS_INTEGRATION=eglfs_kms
+Environment=QT_QPA_EGLFS_KMS_CONFIG=/run/rk3576-monitor/eglfs.json
+Environment=QT_QPA_EGLFS_KMS_ATOMIC=1
+Environment=RKROBOT_PREVIEW_BACKEND=auto
+Environment=RKROBOT_UNIFIED_ATOMIC=1
+Environment=XDG_RUNTIME_DIR=/run/rk3576-monitor
+Environment=GST_GL_PLATFORM=egl
+Environment=GST_GL_API=gles2
+Environment=GST_GL_WINDOW=gbm
+ExecStartPre=/opt/rk3576/bin/resource_status --admit
+ExecStartPre=/usr/bin/rk3576-camera-mode prepare-monitor
+ExecStartPre=/opt/rk3576/bin/display_setup /dev/dri/card0 /run/rk3576-monitor/eglfs.json
+ExecStart=/opt/rk3576/bin/dma_session /run/rk3576-monitor/camera.sock --prepare /usr/bin/rk3576-camera-mode rearm-readback --capture /opt/rk3576/bin/dma_capture_service /run/rk3576-monitor/camera.sock 0 --consumer /opt/rk3576/bin/stream_service publish --endpoint-file /data/device/publish.url --bitrate 14000000 --minimum 1000000 --fps 30 --microphone --consumer /opt/rk3576/bin/video_ui --source camera --camera-profile 4k60 --auto-start --auto-detect --detect-cores split --detect-model /opt/rk3576/models/yolo26n-rk3576-mixed-384-head/model.rknn --no-config --report /data/device/concurrent-ui-report.json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target

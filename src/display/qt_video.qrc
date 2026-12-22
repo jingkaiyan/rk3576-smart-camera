@@ -1,0 +1,14 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qt_video.qml</file>
+        <file>VideoButton.qml</file>
+        <file>VideoInputPanel.qml</file>
+        <file>VideoPublishPanel.qml</file>
+        <file>VideoSlider.qml</file>
+        <file>VideoViewport.qml</file>
+        <file>DetectionOverlay.qml</file>
+        <file>VideoInspector.qml</file>
+        <file>VideoRoiPanel.qml</file>
+        <file>qt_video_effect.frag</file>
+    </qresource>
+</RCC>

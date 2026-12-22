@@ -1,0 +1,65 @@
+#!/bin/sh
+set -efu
+umask 077
+cd /data/rauc
+exec 8>/run/k7-release.lock
+flock -n 8 || exit 75
+d=$(mktemp -d /run/k7-query.XXXXXX)
+trap 'rm -f "$d"/body "$d"/sig "$d"/reply "$d"/bundle; rmdir "$d"' EXIT
+base=https://10.16.48.202:38878
+keys=/data/k7-identity
+conf=/etc/k7-release
+request() {
+ curl -q --noproxy '*' --proto '=https' --cacert "$conf/tls.pem" \
+  --cert "$keys/client.crt" --key "$keys/client.key" --tlsv1.3 \
+  --max-time 12 --connect-timeout 5 --max-filesize 4096 --silent --show-error \
+  -o "$d/reply" -w '%{http_code}' "$@"
+}
+valid_hash() {
+ case "$1" in *[!0-9a-f]*) return 1;; esac
+ test "${#1}" = 64
+}
+if [ "${1:-}" = report ];then
+ test "$#" = 3
+ valid_hash "$2"
+ case "$3" in confirmed|install_failed|rollback|verify_failed) ;; *) exit 64;;esac
+ status=$(request --data-binary "$2 $3" "$base/v1/result")
+ test "$status" = 204 || { echo "report HTTP $status" >&2;exit 1; }
+ exit 0
+fi
+test "$#" = 0
+# Clear earlier offers even on timeout. F1.7 must re-check before download.
+rm -f offer
+model=$(sed -n 's/^compatible=//p' /etc/rauc/system.conf)
+test "$model" = kickpi-k7-f13
+case "$(k7-bootctl status)" in
+ "active=linear-a confirmed=linear-a trial=- "*'trial_boot=0 valid=11') current=A;target=B;;
+ "active=linear-b confirmed=linear-b trial=- "*'trial_boot=0 valid=11') current=B;target=A;;
+ *) echo 'unstable slot' >&2;exit 1;;
+esac
+version=$(cat /etc/k7-version)
+status=$(request --data-binary "$model stable $current $version" "$base/v1/check")
+case "$status" in
+ 204) echo NO_UPDATE;exit 0;;
+ 200) ;;
+ *) echo "check HTTP $status" >&2;exit 1;;
+esac
+test "$(wc -l <"$d/reply")" = 2
+sed -n '1p' "$d/reply" >"$d/body"
+sed -n '2p' "$d/reply"|openssl base64 -d -A >"$d/sig"
+openssl dgst -sha256 -verify "$conf/manifest.pub" -signature "$d/sig" "$d/body" >&2
+read -r fmt hw channel slot next size sha issued expires extra <"$d/body"
+test "$fmt $hw $channel $slot" = "K7TEST1 $model stable $target"
+test -z "$extra"
+valid_hash "$sha"
+case "$size$issued$expires" in *[!0-9]*) exit 1;; esac
+test "$size" -gt 0
+test "$size" -le 2147483647
+now=$(date +%s)
+test "$issued" -le "$now"
+test "$expires" -gt "$now"
+test "$((expires-issued))" -le 604800
+k7-version-check "$next" "$version" "$(cat version-$current)"
+cp "$d/reply" offer.tmp
+mv offer.tmp offer
+echo "AVAILABLE $next $slot $size $sha"

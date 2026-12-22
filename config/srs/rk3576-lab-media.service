@@ -1,0 +1,13 @@
+[Unit]
+Description=RK3576 SRS media server
+After=network-online.target
+[Service]
+WorkingDirectory=/home/yf_disk/jky/rk3576-yocto/gateway/srs
+ExecStart=/home/yf_disk/jky/rk3576-yocto/gateway/srs/srs-6.0-r4/trunk/objs/srs -c /home/yf_disk/jky/rk3576-yocto/gateway/srs/camera.conf
+Restart=on-failure
+RestartSec=3
+UMask=0077
+StandardOutput=append:/home/yf_disk/jky/rk3576-yocto/gateway/srs/service.log
+StandardError=append:/home/yf_disk/jky/rk3576-yocto/gateway/srs/service.log
+[Install]
+WantedBy=default.target

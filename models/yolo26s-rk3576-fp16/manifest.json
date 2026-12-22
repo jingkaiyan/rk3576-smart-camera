@@ -1,0 +1,9 @@
+{
+  "target": "rk3576",
+  "precision": "fp16",
+  "source_sha256": "88dbcad6f8e1e70e3c32dd3f86d37ab41ec52e5a65bc638407d44c6bee73bb6c",
+  "sha256": "0f8bd4a70761a1ee09d96a07dc39de75fda54bef86cf809724e208f72e562e12",
+  "normalization": "RGB uint8 / 255, black letterbox",
+  "source": "Rockchip rknn_model_zoo YOLO26s one-to-one",
+  "toolkit": "2.3.2\n"
+}

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Always run fresh. No cached PASS, microphone samples or network calls.
+set -eu
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+cd /run
+exec 7>/run/k7-health.lock
+flock -n 7 || exit 75
+unit=rk3576-camera-monitor.service
+snapshot(){
+    systemctl is-active --quiet "$unit" || return 1
+    systemctl is-active --quiet rk3576-events.service || return 1
+    test -S /run/rk3576-monitor/camera.sock || return 1
+    for role in dma_session dma_capture_service stream_service monitor_service;do
+        pidof "$role" || return 1
+    done
+}
+before=$(snapshot) || { echo "FAIL camera roles";exit 1; }
+(
+    set -a
+    . /etc/k7-media.env
+    GST_REGISTRY=/run/k7-probe.registry
+    LD_LIBRARY_PATH=/opt/k7-media/lib:/opt/rk3576/lib
+    exec /usr/sbin/k7-probe
+)
+after=$(snapshot) || exit 1
+test "$before" = "$after" || { echo "FAIL camera generation";exit 1; }
+echo "PASS stable camera roles"

@@ -1,0 +1,10 @@
+[Unit]
+Wants=k7-app-report.service
+Description=Private firmware API
+[Socket]
+ListenStream=/run/k7-firmware.sock
+SocketMode=0600
+Accept=yes
+MaxConnections=5
+[Install]
+WantedBy=multi-user.target

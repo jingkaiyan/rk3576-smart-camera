@@ -1,0 +1,10 @@
+/dts-v1/;
+/plugin/;
+
+// K7 V1.2 base DTB: CRU phandle 2, PLL_GPLL 7.
+// The HDR2 RAW10 register table requires 37.125 MHz at the sensor.
+&{/i2c@2acb0000/imx415_3@1a} {
+    assigned-clock-parents = <2 7>;
+    assigned-clock-rates = <37125000>;
+    rockchip,camera-hdr-mode = <5>;
+};

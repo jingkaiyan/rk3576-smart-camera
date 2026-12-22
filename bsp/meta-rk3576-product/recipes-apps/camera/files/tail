@@ -1,0 +1,12 @@
+[Unit]
+Description=K7 private identity
+After=network.target
+ConditionFileNotEmpty=/data/k7-fhd/tail/state
+Wants=k7-srt-udp@34610.service k7-srt-udp@34612.service
+StartLimitIntervalSec=0
+[Service]
+Environment=SSL_CERT_FILE=/opt/rk3576/ca-bundle.crt
+ExecStart=/opt/rk3576/bin/tailscaled --statedir=/data/k7-fhd/tail --state=/data/k7-fhd/tail/state --socket=/run/k7-c2.sock --tun=k7tail0 --port=0
+Restart=always
+RestartSec=5
+UMask=0077

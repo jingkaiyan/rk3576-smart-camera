@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+config=/data/device/startup-profile
+case "${1:-status}" in
+    preview|uplink|monitor)
+        umask 077
+        mkdir -p /data/device
+        printf '%s\n' "$1" >"$config.new"
+        sync
+        mv "$config.new" "$config"
+        sync
+        mode=$1
+        ;;
+    start)
+        mode=preview
+        [ ! -f "$config" ] || read -r mode <"$config"
+        ;;
+    status)
+        printf 'profile='
+        if [ -f "$config" ]; then cat "$config"; else echo preview; fi
+        for service in rk3576-display rk3576-camera-uplink rk3576-camera-monitor; do
+            printf '%s: ' "$service"
+            systemctl is-active "$service" || true
+        done
+        exit 0
+        ;;
+    *) echo 'Usage: rk3576-camera-profile preview|uplink|monitor|start|status' >&2; exit 2;;
+esac
+case "$mode" in
+    preview) unit=rk3576-display.service;;
+    uplink) unit=rk3576-camera-uplink.service;;
+    monitor) unit=rk3576-camera-monitor.service;;
+    *) echo 'Invalid camera startup profile' >&2; exit 1;;
+esac
+if [ "$1" = start ]; then
+    exec systemctl start --no-block "$unit"
+fi
+if [ "$mode" = preview ]; then
+    systemctl stop rk3576-camera-uplink.service rk3576-camera-monitor.service
+    exec /usr/bin/rk3576-camera-mode home
+fi
+exec systemctl start "$unit"

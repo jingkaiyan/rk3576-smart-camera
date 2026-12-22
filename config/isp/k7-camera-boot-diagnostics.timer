@@ -1,0 +1,9 @@
+[Unit]
+Description=Collect the K7 boot report after initial camera and DHCP startup
+
+[Timer]
+OnBootSec=30s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

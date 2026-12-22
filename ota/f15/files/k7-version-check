@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+for v in "$1" "$2" "$3";do case "$v" in ""|*[!0-9.]*) exit 2;; esac;done
+# Three canonical integer components, no prerelease or metadata suffix.
+awk -v candidate="$1" -v current="$2" -v floor="$3" '
+function number(v,a,i) {
+ if (split(v,a,"[.]")!=3) exit 2
+ for(i=1;i<=3;i++)
+    if(a[i]!~/^(0|[1-9][0-9]*)$/ || length(a[i])>4) exit 2
+ return a[1]*100000000+a[2]*10000+a[3]
+}
+BEGIN {
+ proposed=number(candidate)
+ active=number(current)
+ minimum=number(floor)
+ if(proposed<=active || proposed<=minimum) exit 1
+}' || { echo "version denied" >&2;exit 1; }

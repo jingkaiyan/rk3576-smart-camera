@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+umask 077
+grep -q ' /data ' /proc/self/mountinfo
+dir=/data/k7-identity
+test ! -L "$dir"
+mkdir -p "$dir"
+cd "$dir"
+exec 8>/run/k7-enroll.lock
+flock -n 8
+if [ ! -e client.key ]; then
+    test ! -e client.crt
+    openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out client.new
+    mv client.new client.key
+fi
+id=$(openssl pkey -in client.key -pubout -outform DER | sha256sum | cut -c 1-32)
+case "$#" in
+ 0) openssl req -new -key client.key -subj "/CN=k7-$id" -out client.csr
+    cat client.csr;;
+ 1) cp "$1" client.tmp
+    openssl verify -purpose sslclient -CAfile /etc/rauc/identity.pem client.tmp
+    openssl x509 -in client.tmp -pubkey -noout >cert.pub
+    openssl pkey -in client.key -pubout >key.pub
+    cmp cert.pub key.pub
+    test "$(openssl x509 -in client.tmp -noout -subject -nameopt RFC2253)" = "subject=CN=k7-$id"
+    mv client.tmp client.crt
+    sync;;
+ *) exit 64;;
+esac

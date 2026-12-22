@@ -1,0 +1,71 @@
+#!/bin/bash
+set -eu
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+dir=/data/k7-fhd/ota
+mkdir -p "$dir"
+cd "$dir"
+reply(){
+ printf 'HTTP/1.1 %s\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: %d\r\n\r\n%s' "$1" "${#2}" "$2"
+ exit 0
+}
+reject(){ reply '403 Forbidden' '{}'; }
+IFS=' ' read -r method path proto
+[[ $method == POST ]] || reject
+owner=0
+tag=0
+while IFS= read -r line;do
+ line=${line%$'\r'}
+ [[ -n $line ]] || break
+ case "${line,,}" in
+ tailscale-user-login:*) [[ "${line#*: }" == "$(cat owner)" && -s owner ]] || reject;owner=1;;
+ x-k7-update:\ 1) tag=1;;
+ origin:*) reject;;
+ esac
+done
+[[ $tag$owner == 11 ]] || reject
+exec 8>/run/k7-app-api.lock
+flock -w 2 8 || reply '409 Conflict' '{}'
+version=$(cat /etc/k7-version)
+phase=idle;next=-;size=0;sha=-;reason=none;progress=0
+if [[ -s state ]];then read -r phase next size sha reason boot <state;fi
+busy=0
+case $phase in
+ downloading|installing|rebooting)
+ busy=1
+ if [[ $boot != "$(cat /proc/sys/kernel/random/boot_id)" ]];then
+   slot=$(k7-bootctl status 2>/dev/null || true)
+   if [[ $slot == *' trial=- '* ]];then
+     if [[ $version == "$next" && $slot == *' confirmed=linear-'* ]];then phase=confirmed;progress=100
+     elif [[ $phase == rebooting ]];then phase=failed;reason=rollback
+     else phase=failed;reason=interrupted;fi
+     busy=0
+     echo "$phase $next $size $sha $reason $boot" >state.tmp;mv state.tmp state;sync
+   else phase=validating;progress=98;fi
+ elif ! systemctl is-active --quiet k7-app-job && [[ $phase != rebooting ]];then
+    phase=failed;reason=interrupted;busy=0
+ fi;;
+esac
+if [[ $path == /check && $busy == 0 ]];then
+ if result=$(k7-release 2>check.log);then
+   if [[ $result == NO_UPDATE ]];then phase=current;next=-;size=0;sha=-
+   else read -r _ next slot size sha <<<"$result";phase=available;fi
+   reason=none
+ else phase=failed;reason=check;next=-;sha=-;size=0;fi
+ echo "$phase $next $size $sha $reason -" >state.tmp;mv state.tmp state
+elif [[ $path == /install/* ]];then
+ [[ $phase == available && $sha =~ ^[a-f0-9]{64}$ && $path == "/install/$sha" ]] || reply '409 Conflict' '{}'
+ phase=downloading
+ : >/run/k7-app.log
+ echo "$phase $next $size $sha none $(cat /proc/sys/kernel/random/boot_id)" >state.tmp;mv state.tmp state;sync
+ systemctl start --no-block k7-app-job || reply '503 Unavailable' '{}'
+elif [[ $path != /status && $path != /check ]];then reject
+fi
+case $phase in
+ downloading) n=$(sed -n 's/^verified=\([0-9]*\).*/\1/p' /run/k7-app.log 2>/dev/null|tail -1);progress=$((80*${n:-0}/size));;
+ installing) progress=85;;
+ rebooting) progress=95;;
+ confirmed) progress=100;;
+esac
+reply '200 OK' "{\"version\":\"$version\",\"phase\":\"$phase\",\"next\":\"$next\",\"size\":$size,\"sha\":\"$sha\",\"reason\":\"$reason\",\"progress\":$progress}"
+

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          check-latest: true
+
+      - name: go test (-race)
+        run: go test -race -count=1 ./...
+
+      - name: cross-compile linux/arm64 static binary (snapshot)
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: build --clean --snapshot
+
+      - name: verify static linkage
+        run: |
+          bin=$(find dist -type f -name rkmon | head -1)
+          file "$bin"
+          file "$bin" | grep -q "statically linked" \
+            || (echo "::error::binary is NOT statically linked"; exit 1)
+
+      - name: upload snapshot binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: rkmon-snapshot-linux-arm64
+          path: dist/rkmon_linux_*_v*/rkmon
+          if-no-files-found: error
+          retention-days: 7
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          check-latest: true
+
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13.2

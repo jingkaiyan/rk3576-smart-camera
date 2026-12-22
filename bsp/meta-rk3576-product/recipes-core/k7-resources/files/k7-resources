@@ -1,0 +1,200 @@
+#!/bin/sh
+# K7 resource-only update. The signed unit is always a complete compatible set.
+set -efu
+umask 077
+export LC_ALL=C
+root=/data/k7-resources
+incoming=/run/k7-incoming
+live=/run/k7-live
+camera=rk3576-camera-monitor.service
+model=/opt/rk3576/models/yolo26n-rk3576-mixed-384-head/model.rknn
+fail(){ echo "REJECT $*" >&2; exit 1; }
+num(){ echo "$1" | grep -Eq '^(0|[1-9][0-9]{0,8})$'; }
+digest(){ sha256sum "$1" | cut -d' ' -f1; }
+abi(){
+    (cd / && tail -n +2 /etc/k7-media.sha256 | sha256sum -c - >/dev/null) || return 1
+    sum=$(sha256sum /etc/k7-media.sha256) || return 1
+    echo "${sum%% *}"
+}
+verify() (
+    set -eu
+    cd "$1" &&
+    # P-256 DER sequence length must cover the entire signature file.
+    n=$(stat -c '%s' manifest.sig) &&
+    test "$n" -ge 8 && test "$n" -le 72 &&
+    prefix=$(printf '%03o' "$((n-2))") &&
+    test "$(dd if=manifest.sig bs=1 count=2 2>/dev/null | sha256sum)" = "$(printf "0\\$prefix" | sha256sum)" &&
+    openssl dgst -sha256 -verify /etc/k7-resource.pub -signature manifest.sig manifest >/dev/null &&
+    read -r tag serial platform dep ui svc net extra <manifest &&
+    num "$serial" &&
+    test "$serial" -gt 0 &&
+    test "$serial" = "$2" &&
+    test "$tag" = K7R1 &&
+    test "$platform" = rk3576-yolo26-384-v1 &&
+    actual=$(abi) && test -n "$actual" && test "$dep" = "$actual" &&
+    test "$ui" = "$(digest video_ui)" &&
+    test "$svc" = "$(digest monitor_service)" &&
+    test "$net" = "$(digest model.rknn)" &&
+    echo "K7R1 $serial $platform $dep $ui $svc $net" | cmp - manifest &&
+    test -x video_ui &&
+    test -x monitor_service
+)
+# A single durable record changes only after trial health succeeds.
+commit(){
+    echo "$1 $2 $3" >state.new
+    sync
+    mv -fT state.new state
+    sync
+}
+select_set(){
+    if [ "$1" = 0 ];then
+        rm -f "$live"
+    else
+        rm -f "$live.new"
+        ln -s "$root/g$1" "$live.new"
+        mv -fT "$live.new" "$live"
+    fi
+}
+ready(){
+    if [ "$1" != 0 ];then verify "$root/g$1" "$1" || return 1;fi
+}
+sample(){
+    sed -n '/"active":true/ { /"ready":true/ { /"size":384/ s/.*"frame":\([0-9]*\).*/\1/p; }; }' /run/rk3576-monitor/people.json 2>/dev/null
+}
+bound(){
+    # Reject a silent fallback if the service drop-in wasn't installed.
+    [ -L "$live" ] || return 0
+    path=$(readlink "$live")
+    for process in monitor_service video_ui;do
+        if [ "$process" = video_ui ] && [ "$panel" = 0 ];then continue;fi
+        pids=$(pidof "$process") || return 1
+        for p in $pids;do
+            test "$(stat -Lc '%d:%i' "/proc/$p/exe")" = "$(stat -Lc '%d:%i' "$path/$process")" || return 1
+            test "$(stat -Lc '%d:%i' "/proc/$p/root$model")" = "$(stat -Lc '%d:%i' "$path/model.rknn")" || return 1
+        done
+    done
+}
+healthy(){
+    last=0
+    good=0
+    for t in $(seq 1 22);do
+        sleep 1
+        n=$(sample || :)
+        if [ "${n:-0}" -gt "$last" ] && systemctl is-active --quiet "$camera" &&
+           systemctl is-active --quiet rk3576-events && pidof stream_service >/dev/null &&
+           { [ "$panel" = 0 ] || pidof video_ui >/dev/null; };then
+            good=$((good+1))
+            if [ "$good" -ge 4 ];then bound || return 1;echo "HEALTH frames=$last->$n";return 0;fi
+        else
+            good=0
+        fi
+        last=${n:-0}
+    done
+    return 1
+}
+# Only generated directories, never a path provided by a package.
+gc() (
+    set +f
+    for item in g*;do
+        [ -d "$item" ] || continue
+        num "${item#g}" || continue
+        if [ "$item" != "g$1" ] && [ "$item" != "g$2" ];then rm -rf "./$item";fi
+    done
+)
+case "${1:-}" in
+    abi) abi;exit;;
+    prepare|install|rollback|status) ;;
+    *) exit 64;;
+esac
+test "$(id -u)" = 0
+grep -q ' /data ' /proc/self/mountinfo
+exec 9>/run/k7-system-slot.lock
+flock -n 9 || fail busy
+mkdir -p "$root"
+cd "$root"
+test "$(stat -c '%u:%a' .)" = 0:700
+if [ ! -e state ];then commit 0 0 0;fi
+read -r current prev floor rest <state
+for id in "$current" "$prev" "$floor";do num "$id" && [ "$id" -le "$floor" ] || fail state;done
+case "$1" in
+    status) echo "current=$current previous=$prev floor=$floor live=$(readlink "$live" || echo factory)";exit;;
+    prepare)
+        # Run once on boot. Uncommitted trial has no effect on this decision.
+        if ready "$current";then select_set "$current"
+        elif ready "$prev";then select_set "$prev";echo fallback-previous
+        else select_set 0;echo fallback-factory;fi
+        exit;;
+esac
+exec 8>/run/k7-download.lock
+flock -n 8 || fail downloading
+K7_LOCK_HELD=1 k7-bootctl status | grep -Eq '^active=linear-([ab]) confirmed=linear-\1 trial=- .*trial_boot=0 valid=11$' || fail system
+systemctl is-active --quiet "$camera" || fail camera-off
+panel=0
+if pidof video_ui >/dev/null;then panel=1;fi
+old=0
+if ready "$current";then old=$current
+elif ready "$prev";then old=$prev;fi
+if [ "$1" = rollback ];then
+    test "$current" != 0 || fail factory
+    new=$prev
+    ready "$new" || fail previous
+    old=0
+    if ready "$current";then old=$current;fi
+    nextfloor=$floor
+else
+    test ! -L "$incoming"
+    test "$(stat -c '%u:%a' "$incoming")" = 0:700 || fail staging
+    read -r _ new _ <"$incoming/manifest"
+    num "$new" && [ "$new" -gt "$floor" ] || fail replay
+    nextfloor=$new
+    gc "$current" "$prev"
+    rm -rf ./staging
+    mkdir staging
+    trap 'rm -rf ./staging' EXIT
+    need=8192
+    for file in manifest manifest.sig video_ui monitor_service model.rknn;do
+        src=$incoming/$file
+        case "$file" in
+            manifest*) cap=1024;;
+            *) cap=12582912
+               if [ ! -e "$src" ];then
+                   if [ "$old" != 0 ];then src=$root/g$old/$file
+                   elif [ "$file" = model.rknn ];then src=$model
+                   else src=/opt/rk3576/bin/$file;fi
+               fi;;
+        esac
+        test -f "$src" && test ! -L "$src" || fail source
+        size=$(stat -c '%s' "$src")
+        test "$size" -gt 0 && test "$size" -le "$cap" || fail size
+        test "$(df -k /data | awk 'END{print $4}')" -gt "$((need+size/1024))" || fail space
+        cp "$src" "staging/$file"
+    done
+    chmod 700 staging/video_ui staging/monitor_service
+    verify staging "$new" || fail signature-or-dependency
+    mv -T staging "g$new"
+    sync
+fi
+# The boot-time selector is already active. Stop the whole PartOf group
+# before changing mount sources. On error the committed set remains usable.
+restore(){
+    trap - EXIT INT TERM HUP
+    echo "RECOVER g$old" >&2
+    systemctl stop "$camera" || :
+    read -r saved _ <state
+    if ready "$saved";then old=$saved;fi
+    select_set "$old"
+    systemctl start "$camera"
+    healthy || echo recovery-health-failed >&2
+    if [ "$saved" = "$current" ];then gc "$current" "$prev";fi
+    exit 1
+}
+trap restore EXIT
+trap 'exit 1' INT TERM HUP
+systemctl stop "$camera"
+select_set "$new"
+systemctl start "$camera"
+healthy || fail health
+commit "$new" "$old" "$nextfloor"
+trap - EXIT INT TERM HUP
+gc "$new" "$old"
+echo "COMMITTED g$new previous=g$old floor=$nextfloor"

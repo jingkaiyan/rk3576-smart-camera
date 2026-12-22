@@ -1,0 +1,6 @@
+<lint>
+    <!-- Playback only. The bundled ExoPlayer offline DownloadService is never registered. -->
+    <issue id="NotificationPermission">
+        <ignore regexp="com\.google\.android\.exoplayer2\.offline\.DownloadService\.ForegroundNotificationUpdater"/>
+    </issue>
+</lint>

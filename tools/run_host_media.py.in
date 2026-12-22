@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Run a host command with the configured eight-plugin GStreamer profile.
+
+ASan/LSan options are not modified. This profile is not a board environment.
+"""
+import os
+import sys
+if len(sys.argv) < 2:
+    raise SystemExit('usage: python3 run_host_media.py COMMAND [ARGS...]')
+os.environ['GST_PLUGIN_SYSTEM_PATH_1_0'] = '@RKROBOT_HOST_GST_PROFILE@'
+os.environ['GST_PLUGIN_PATH_1_0'] = ''
+os.environ['GST_REGISTRY_1_0'] = '@RKROBOT_HOST_GST_REGISTRY@'
+os.execvp(sys.argv[1], sys.argv[1:])

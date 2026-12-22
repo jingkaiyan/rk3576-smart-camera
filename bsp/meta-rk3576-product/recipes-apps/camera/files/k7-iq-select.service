@@ -1,0 +1,7 @@
+[Unit]
+Description=Select K7 camera IQ for the current sensor mode
+After=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/rk3576/bin/k7-iq-select

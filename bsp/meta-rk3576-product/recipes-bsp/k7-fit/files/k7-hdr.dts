@@ -1,0 +1,6 @@
+/include/ "k7-csi3.dts"
+&{/i2c@2acb0000/imx415_3@1a} {
+    rockchip,camera-hdr-mode = <5>;
+    assigned-clock-parents = <0x02 0x07>;
+    assigned-clock-rates = <37125000>;
+};

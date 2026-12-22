@@ -1,0 +1,196 @@
+#!/bin/sh
+set -eu
+
+display=rk3576-display.service
+aiq=rkaiq_3A.service
+isp=/proc/rkisp-vir2
+route=/sys/module/video_rkisp/parameters/rdbk_auto
+override=/run/systemd/system/rkaiq_3A.service.d/49-weak-test-route.conf
+recovery_timer=rk3576-camera-restore.timer
+display_override=/run/systemd/system/rk3576-display.service.d/99-camera-mode.conf
+target=home
+
+case "${1-}" in home|concurrent|prepare-online|prepare-session|rearm-online|check-home|check-concurrent|reset-route|prepare-monitor|rearm-readback) ;; *) echo 'Usage: rk3576-camera-mode home|concurrent|prepare-online|prepare-session|rearm-online|check-home|check-concurrent' >&2; exit 2;; esac
+[ "$#" -eq 1 ]
+exec 9>/run/rk3576-camera-mode.lock
+flock -n 9
+
+aiq_live()
+{
+    pid=$(systemctl show -p MainPID --value "$aiq")
+    case "$pid" in ''|0) return 1;; esac
+    state=$(awk '/^State:/ {print $2}' "/proc/$pid/status" 2>/dev/null) || return 1
+    case "$state" in ''|Z|X) return 1;; esac
+    parameters=0
+    statistics=false
+    for fd in /proc/"$pid"/fd/*; do
+        case "$(readlink "$fd" || :)" in
+            /dev/video58) parameters=$((parameters + 1));;
+            /dev/video57) statistics=true;;
+        esac
+    done
+    [ "$parameters" -ge 2 ] && [ "$statistics" = true ]
+}
+
+wait_aiq()
+{
+    for attempt in $(seq 1 30); do
+        if aiq_live; then return 0; fi
+        sleep .2
+    done
+    echo '3A did not open the parameter node' >&2
+    return 1
+}
+
+home_frame()
+{
+    aiq_live || return 1
+    systemctl is-active --quiet "$display" || return 1
+    if [ "$target" = home ]; then expected_route=Y; width=3840; else expected_route=N; width=1920; fi
+    [ "$(cat "$route")" = "$expected_route" ] || return 1
+    awk -v target="$target" -v width="$width" '
+        /Isp offline mode:frame1/ { if (target == "home") route = 1 }
+        /^Isp +online / { if (target == "concurrent") route = 1 }
+        /^AWBGAIN +ON/ { awb = 1 }
+        /^CCM +ON/ { ccm = 1 }
+        /^GAMMA_OUT +ON/ { gamma = 1 }
+        /^BAY3D +ON/ { nr = 1 }
+        /^Output +rkisp_mainpath Format:NV12 / && index($0, "Size:" width "x") {
+            if (match($0, /\(frame:[0-9]+/)) frame = substr($0, RSTART+7, RLENGTH-7)
+        }
+        END { if (route && awb && ccm && gamma && nr && frame != "") print frame; else exit 1 }
+    ' "$isp"
+}
+
+wait_home()
+{
+    previous=
+    for attempt in $(seq 1 30); do
+        current=$(home_frame) || current=
+        if [ -n "$current" ] && [ -n "$previous" ] && [ "$current" -gt "$previous" ]; then
+            echo "$target ready: NV12, ISP modules active, frame $current"
+            return 0
+        fi
+        previous=$current
+        sleep .25
+    done
+    cat "$isp" >&2
+    echo 'Preview failed ISP or frame progress checks' >&2
+    return 1
+}
+
+camera_lock()
+{
+    umask 077
+    exec 8>/run/rk3576-camera-source.lock
+    if ! flock -n 8; then
+        echo 'Camera is busy in another capture process' >&2
+        return 1
+    fi
+}
+
+camera_unlock()
+{
+    flock -u 8
+    exec 8<&-
+}
+
+restore_home()
+{
+    target=home
+    if systemctl is-active --quiet rk3576-dma-session.service; then
+        systemctl stop rk3576-dma-session.service || return 1
+    fi
+    systemctl stop "$display" || return 1
+    camera_lock || return 1
+    systemctl stop "$aiq" || return 1
+    rm -f "$override" "$display_override" || return 1
+    systemctl daemon-reload || return 1
+    systemctl start "$aiq" || return 1
+    wait_aiq || return 1
+    camera_unlock || return 1
+    systemctl start "$display" || return 1
+    wait_home || return 1
+    if systemctl is-active --quiet "$recovery_timer"; then
+        systemctl stop "$recovery_timer" || return 1
+    fi
+}
+
+reset_route()
+{
+    camera_lock || return 1
+    systemctl stop "$aiq" || return 1
+    rm -f "$override" "$display_override"
+    systemctl daemon-reload
+    systemctl start "$aiq"
+    wait_aiq
+    camera_unlock
+}
+
+case "$1" in
+    reset-route) reset_route;;
+    check-home) wait_home;;
+    check-concurrent) target=concurrent; wait_home;;
+    home)
+        if ! restore_home; then
+            echo 'Retrying home restoration with a fresh 3A process' >&2
+            restore_home
+        fi
+        ;;
+    rearm-online|rearm-readback)
+        expected_route=N
+        [ "$1" != rearm-readback ] || expected_route=Y
+        [ -e "$override" ]
+        camera_lock
+        systemctl stop "$aiq"
+        systemctl start "$aiq"
+        wait_aiq
+        test "$(cat "$route")" = "$expected_route"
+        camera_unlock
+        echo "camera rearmed with route=$expected_route"
+        ;;
+    prepare-online|prepare-session|prepare-monitor|concurrent)
+        /opt/rk3576/bin/resource_status --admit
+        if [ -e "$override" ] && [ "$1" != prepare-session ] && [ "$1" != prepare-monitor ]; then
+            echo 'An online camera test is already prepared' >&2
+            exit 1
+        fi
+        trap 'status=$?; if [ "$status" -ne 0 ]; then reset_route || echo "Route rollback failed" >&2; fi' EXIT
+        trap 'exit 1' HUP INT TERM
+        # All current online test units have bounded runtime. Restore on the
+        # board if the controlling host disappears before normal cleanup.
+        if [ "$1" = prepare-online ]; then
+            systemd-run --quiet --unit=rk3576-camera-restore --on-active=20min \
+                /usr/bin/rk3576-camera-mode home
+        fi
+        systemctl stop "$display"
+        camera_lock
+        systemctl stop "$aiq"
+        mkdir -p "${override%/*}"
+        expected_route=N
+        [ "$1" != prepare-monitor ] || expected_route=Y
+        printf '%s\n' '[Service]' "ExecStartPre=/bin/sh -c 'echo $expected_route > $route'" > "$override"
+        systemctl daemon-reload
+        systemctl start "$aiq"
+        wait_aiq
+        test "$(cat "$route")" = "$expected_route"
+        camera_unlock
+        echo "camera prepared: route=$expected_route, 3A ready"
+        if [ "$1" = concurrent ]; then
+            mkdir -p "${display_override%/*}"
+            printf '%s\n' '[Service]' 'Environment=QSG_RENDER_LOOP=basic' 'ExecStart=' \
+                'ExecStart=/opt/rk3576/bin/video_ui --source camera --camera-profile 1080p60 --auto-start --auto-detect --detect-cores split --detect-model /opt/rk3576/models/yolo26n-rk3576-mixed-384-head/model.rknn --no-config' > "$display_override"
+            systemctl daemon-reload
+            systemctl start "$display"
+            target=concurrent
+            if ! wait_home; then
+                systemctl stop "$display"
+                systemctl stop "$aiq"
+                systemctl start "$aiq"
+                wait_aiq
+                systemctl start "$display"
+                wait_home
+            fi
+        fi
+        ;;
+esac

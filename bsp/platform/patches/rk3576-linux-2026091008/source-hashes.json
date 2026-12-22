@@ -1,0 +1,9 @@
+{
+  "original_raw_sha256": "a4cb08eb1fe85147c9d08f070dfa38b61681bfd137db75658302c3d560ec58e8",
+  "original_lf_sha256": "846faf6d91545ddd82bad8ef081626b27092aa20f359287c5ae749e0abbe923d",
+  "modified_raw_sha256": "7dcba215d1f3bf84294b8f198eb01bec42e445447b768e73361a552ffc74413f",
+  "modified_lf_sha256": "660346febe25a8d0363f61311cdd5af5e7cf35fdcf3a696bdb782e17a906d83c",
+  "patch_sha256": "7bbca3f802edc021c1109891682c7e86c972cac69f99f0af6c3c46afef24e1a7",
+  "patch_apply_roundtrip": "passed",
+  "sdk_revision": "f064002390a73b03c58c8afb3c1711dae2e72d64"
+}
