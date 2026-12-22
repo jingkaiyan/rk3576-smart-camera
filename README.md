@@ -1,4 +1,4 @@
-# RK3576 摄像头
+# RK3576 多核异构智能摄像头
 
 项目工作目录为 `/home/jky/RK3576项目`。设备运行 Yocto，板端由 C++、GStreamer、RK MPP、RKNN 和 Qt 组成，手机使用 Android 原生客户端。
 
